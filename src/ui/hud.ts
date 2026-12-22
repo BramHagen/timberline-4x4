@@ -24,6 +24,10 @@ export class Hud {
   private readonly counter = h('div.count', { 'aria-live': 'assertive' })
   private readonly message = h('div.say.off', { role: 'status' })
   private readonly lesson: HTMLElement
+  /** Touch screens get this button at the moment it is useful, instead of a small one that is always there. */
+  private readonly rescue: HTMLElement
+  /** The control you drove past without going through it. */
+  lost = -1
   private readonly mini = h<HTMLCanvasElement>('canvas')
   private map: RouteMap | null = null
   private course: Path2D | null = null
@@ -62,6 +66,7 @@ export class Hud {
       b.addEventListener('contextmenu', (e) => e.preventDefault())
       return b
     }
+    this.rescue = h('button.rescue', { hidden: true, onclick: on.reset }, icon('reset'), 'Back on the trail', h('span', null, '+5 s'))
     this.root = h(
       'div.hud', { hidden: true },
       h('div.card.clock', null, this.time, this.target),
@@ -69,9 +74,9 @@ export class Hud {
       h('div.card.mini', { role: 'img', 'aria-label': 'Map around the car' }, this.mini),
       this.dash,
       this.counter,
-      this.message,
+      h('div.news', null, this.rescue, this.message),
       this.lesson,
-      h('div.corner', null, h('button', { 'aria-label': 'Back on the trail', title: 'Back on the trail (R)', onclick: on.reset }, icon('reset')), h('button', { 'aria-label': 'Pause', title: 'Pause (Esc)', onclick: on.pause }, icon('pause'))),
+      h('div.corner', null, h('button.again', { 'aria-label': 'Back on the trail', title: 'Back on the trail (R)', onclick: on.reset }, icon('reset')), h('button', { 'aria-label': 'Pause', title: 'Pause (Esc)', onclick: on.pause }, icon('pause'))),
       h(
         'div.pads', null,
         h('div', null, hold('left', 'left', 'Steer left', icon('left')), hold('right', 'right', 'Steer right', icon('right'))),
@@ -88,6 +93,8 @@ export class Hud {
     this.message.classList.add('off')
     this.quietAt = 0
     this.hinting = false
+    this.lost = -1
+    this.rescue.hidden = true
     this.root.hidden = false
     this.counter.textContent = ''
     const { trail } = map.world
@@ -124,7 +131,7 @@ export class Hud {
   control(index: number, time: number) {
     const gap = this.best ? time - this.best.splits[index] : null
     if (gap === null) this.say(`Control ${index + 1}`, clockText(time), 1.8)
-    else this.say(gapText(gap), `Control ${index + 1}, compared with your best`, 2, gap <= 0 ? 'quick' : 'slow')
+    else this.say(gapText(gap), this.input.usesTouch ? `Control ${index + 1}` : `Control ${index + 1}, compared with your best`, 2, gap <= 0 ? 'quick' : 'slow')
   }
 
   hit() {
@@ -135,11 +142,12 @@ export class Hud {
 
   update(race: Race, heading: number) {
     const { car, world } = race
-    this.root.classList.toggle('touch', this.input.usesTouch)
+    const touch = this.input.usesTouch
+    this.root.classList.toggle('touch', touch)
     setText(this.time, clockText(race.time))
     const goals = world.cfg.medals
     const k = goals.findIndex((m) => race.time <= m)
-    setText(this.target, k < 0 ? 'No medal left' : `${['Gold', 'Silver', 'Bronze'][k]} until ${clockText(goals[k], 0)}`)
+    setText(this.target, k < 0 ? (touch ? 'No medal' : 'No medal left') : `${['Gold', 'Silver', 'Bronze'][k]} ${touch ? '' : 'until '}${clockText(goals[k], 0)}`)
 
     const p = car.body.translation()
     const c = world.controls[race.next]
@@ -148,8 +156,11 @@ export class Hud {
     const turn = Math.atan2(c.x - p.x, c.z - p.z) - heading
     this.arrow.style.transform = `rotate(${(-turn * 180) / Math.PI}deg)`
     this.dial.classList.toggle('home', home)
-    setText(this.goal, home ? 'Finish' : `Control ${race.next + 1} of ${race.total - 1}`)
-    setText(this.distance, `${away < 100 ? Math.round(away) : Math.round(away / 10) * 10} m`)
+    const metres = `${away < 100 ? Math.round(away) : Math.round(away / 10) * 10} m`
+    const place = `${race.next + 1} of ${race.total - 1}`
+    // A phone has room for one big word here, and while driving that is the distance.
+    setText(this.goal, touch ? metres : home ? 'Finish' : `Control ${place}`)
+    setText(this.distance, !touch ? metres : home ? 'Finish' : place)
 
     setText(this.speed, String(Math.round(Math.abs(car.speed) * 3.6)))
     setText(this.gear, car.speed < -0.8 ? ', reverse' : `, gear ${car.gear}`)
@@ -158,11 +169,12 @@ export class Hud {
     this.dash.classList.toggle('bad', car.damage >= 60)
 
     const now = performance.now()
-    if (race.hint && !this.hinting && now > this.quietAt) {
-      const how = this.input.usesTouch ? 'Use the round arrow at the top' : this.input.usesPad ? 'Press Y' : 'Press R'
+    this.rescue.hidden = !touch || race.phase !== 'driving' || !(race.hint || this.lost === race.next)
+    if (race.hint && !touch && !this.hinting && now > this.quietAt) {
+      const how = this.input.usesPad ? 'Press Y' : 'Press R'
       this.say(race.hint === 'flipped' ? 'Upside down?' : 'Stuck?', `${how} to get back on the trail. That adds 5 seconds.`, 60)
       this.hinting = true
-    } else if ((this.hinting && !race.hint) || (this.quietAt && now > this.quietAt)) {
+    } else if ((this.hinting && (touch || !race.hint)) || (this.quietAt && now > this.quietAt)) {
       this.message.classList.add('off')
       this.quietAt = 0
       this.hinting = false

@@ -64,7 +64,7 @@ export class App {
       },
       drive: () => void this.drive(),
       settings: () => this.show(showSettings(this.save, this.settings, () => (this.dialog = null))),
-      help: () => this.show(showHelp(() => (this.dialog = null))),
+      help: () => this.show(showHelp(this.input.usesTouch, () => (this.dialog = null))),
     })
     document.getElementById('ui')!.append(this.menu.root, this.hud.root)
     this.input.onAction = (a) => this.act(a)
@@ -228,6 +228,7 @@ export class App {
         sound.control()
       },
       missed: (i) => {
+        hud.lost = i
         hud.say(i === this.race!.total - 1 ? 'You missed the finish' : `You missed control ${i + 1}`, 'Turn around and drive between the flags.', 3.5, 'slow')
         sound.warn()
       },
@@ -236,6 +237,7 @@ export class App {
         sound.warn()
       },
       moved: (why) => {
+        hud.lost = -1
         stage.remember()
         stage.remember()
         const p = stage.car!.body.rotation()
@@ -294,6 +296,12 @@ export class App {
           this.dialog = null
           this.input.enabled = true
           this.sound.setQuiet(false)
+        },
+        reset: () => {
+          this.dialog = null
+          this.input.enabled = true
+          this.sound.setQuiet(false)
+          this.race!.reset()
         },
         restart: () => this.again(),
         menu: () => {
@@ -414,8 +422,8 @@ export class App {
     const card = this.menu.root.querySelector('.garage')!.getBoundingClientRect()
     if (innerWidth <= innerHeight) {
       rig.shiftX = 0
-      rig.shiftY = 0.62
-      rig.room = 1.75
+      rig.shiftY = 0.63
+      rig.room = 1.1
       return
     }
     const middle = (sheet.right + innerWidth) / 2

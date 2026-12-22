@@ -50,10 +50,12 @@ export class CameraRig {
       const a = heading + this.side + Math.sin(this.orbit) * 0.32
       const length = spec.body.front - spec.body.rear
       const wide = Math.tan((40 * Math.PI) / 360) * camera.aspect
-      const back = Math.max(5.6, (length * 0.8) / (wide * this.room) + 1.2)
+      // On an upright phone, stay close and use a wider lens: further back is off the trail, in the tall grass.
+      const tall = camera.aspect < 1
+      const back = tall ? 6.4 : Math.max(5.6, (length * 0.8) / (wide * this.room) + 1.2)
       camera.position.set(pos.x + Math.sin(a) * back, pos.y + 1.5, pos.z + Math.cos(a) * back)
       if (world) camera.position.y = Math.max(camera.position.y, heightAt(world.heights, camera.position.x, camera.position.z) + 0.75)
-      camera.fov = 40
+      camera.fov = tall ? (Math.atan((length * 0.8) / (this.room * (back - 1.2) * camera.aspect)) * 360) / Math.PI : 40
       camera.lookAt(pos.x, pos.y + 0.95, pos.z)
       camera.setViewOffset(1000, 1000, -this.shiftX * 500, this.shiftY * 500, 1000, 1000)
       camera.updateProjectionMatrix()

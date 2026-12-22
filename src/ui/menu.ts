@@ -60,7 +60,8 @@ export class Menu {
     this.root.hidden = false
     this.showRoutes()
     void this.showMap()
-    this.root.querySelector<HTMLElement>('.go')?.focus({ preventScroll: true })
+    // Ready for Enter. Without a keyboard the focus ring would only be clutter.
+    if (!matchMedia('(pointer: coarse)').matches) this.root.querySelector<HTMLElement>('.go')?.focus({ preventScroll: true })
   }
 
   hide() {

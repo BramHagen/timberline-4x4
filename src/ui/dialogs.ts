@@ -46,7 +46,11 @@ export const showSettings = (save: Save, on: SettingsEvents, closed: () => void)
   return open(d, closed)
 }
 
-export const showHelp = (closed: () => void) => {
+export const showHelp = (touch: boolean, closed: () => void) => {
+  const thumbs: [string, string][] = [
+    ['Left thumb', 'Steer'], ['Right thumb', 'Gas and brake. Keep braking to reverse'],
+    ['Stuck?', 'A button appears that puts you back on the trail. It adds 5 seconds'], ['Pause', 'Camera, sound and picture quality'],
+  ]
   const rows: [string[], string][] = [
     [['W', '\u2191'], 'Gas'], [['S', '\u2193'], 'Brake, then reverse'], [['A', 'D'], 'Steer (or \u2190 and \u2192)'], [['Space'], 'Handbrake'],
     [['R'], 'Back on the trail, adds 5 seconds'], [['C'], 'Change camera'], [['L'], 'Headlights'], [['B'], 'Look back'], [['H'], 'Horn'], [['Esc'], 'Pause'],
@@ -54,23 +58,23 @@ export const showHelp = (closed: () => void) => {
   const d = h<HTMLDialogElement>(
     'dialog', { 'aria-label': 'How to drive' }, h('h2', null, 'How to drive'),
     h('p', { style: 'margin-bottom:12px' }, 'Drive between the flags of every control, in order, and get back to the finish. The purple arrow points to the next one. Hitting trees damages the car: at 100% it is a wreck, and you start again from the last control while the clock keeps running.'),
-    h('table.keys', null, h('tbody', null, ...rows.map(([keys, what]) => h('tr', null, h('td', null, ...keys.map((k) => h('kbd', null, k))), h('td', null, what))))),
-    h('p.note', { style: 'margin-bottom:16px' }, 'A gamepad works too: triggers for gas and brake, left stick to steer. On a phone you get buttons on the screen.'),
+    h('table.keys', null, h('tbody', null, ...(touch ? thumbs.map(([where, what]) => h('tr', null, h('td', null, h('strong', null, where)), h('td', null, what))) : rows.map(([keys, what]) => h('tr', null, h('td', null, ...keys.map((k) => h('kbd', null, k))), h('td', null, what)))))),
+    touch ? null : h('p.note', { style: 'margin-bottom:16px' }, 'A gamepad works too: triggers for gas and brake, left stick to steer. On a phone you get buttons on the screen.'),
     h('div.stack', null, h('button.button', { onclick: () => d.close() }, 'Close')),
   )
   return open(d, closed)
 }
 
-export const showPause = (save: Save, on: SettingsEvents & { resume(): void; restart(): void; menu(): void }) => {
+export const showPause = (save: Save, on: SettingsEvents & { resume(): void; reset(): void; restart(): void; menu(): void }) => {
   let then: () => void = on.resume
   const leave = (next: () => void) => () => {
     then = next
     d.close()
   }
   const d: HTMLDialogElement = h<HTMLDialogElement>(
-    'dialog', { 'aria-label': 'Paused' }, h('h2', null, 'Paused'),
-    h('div.stack', { style: 'margin-bottom:24px' }, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
-    ...settingsForm(save, on),
+    'dialog.paused', { 'aria-label': 'Paused' }, h('h2', null, 'Paused'),
+    h('div.stack', null, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.reset) }, 'Back on the trail, +5 s'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
+    h('div', null, ...settingsForm(save, on)),
   )
   return open(d, () => then())
 }
