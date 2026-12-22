@@ -1,12 +1,15 @@
 import type { RouteConfig } from '../world/routes'
-import type { Control, World } from '../world/worldgen'
+import { heightAt, type Control, type World } from '../world/worldgen'
 import type { Controls, Vehicle } from '../physics/vehicle'
 
 export const COUNTDOWN = 3
-/** Seconds added when you ask to be put back on the trail. */
+/** Seconds added when you ask to be put back. */
 export const RESET_PENALTY = 5
 /** How long you look at your wreck before you get a new start. */
 export const WRECK_PAUSE = 2.8
+
+/** Without a trail you go back over your own tracks: this far at least, in metres. */
+const BACK = 6
 
 export type Phase = 'countdown' | 'driving' | 'wrecked' | 'finished'
 export type Medal = 'gold' | 'silver' | 'bronze'
@@ -66,6 +69,8 @@ export class Race {
   private sunk = 0
   private taken = 0
   private damageBefore = 0
+  /** Where the car drove well, on routes without a trail. */
+  private tracks: { x: number; z: number; heading: number }[] = []
 
   constructor(
     readonly world: World,
@@ -115,6 +120,7 @@ export class Race {
       this.on.wrecked?.()
       return
     }
+    if (this.world.cfg.wild) this.leaveTrack()
     this.watchGate()
     if (this.phase === 'driving') this.watchTrouble(dt, input)
   }
@@ -127,6 +133,11 @@ export class Race {
   private watchGate() {
     const p = this.car.body.translation()
     const gate = this.world.controls[this.next]
+    if (this.world.cfg.wild) {
+      // Without a trail you can come from anywhere, so being there is enough.
+      if (Math.hypot(p.x - gate.x, p.z - gate.z) < gate.width / 2 + 0.3) this.reach()
+      return
+    }
     const { past, left } = fromGate(gate, p.x, p.z)
     const before = this.past
     this.past = past
@@ -139,6 +150,10 @@ export class Race {
       }
       return
     }
+    this.reach()
+  }
+
+  private reach() {
     const index = this.next
     this.splits.push(this.time)
     this.next++
@@ -161,7 +176,8 @@ export class Race {
     this.stuck = slow && Math.abs(input.drive) > 0.4 ? this.stuck + dt : Math.max(0, this.stuck - dt * 3)
     this.hint = this.flipped > 1 ? 'flipped' : this.stuck > 2.5 ? 'stuck' : null
     const p = car.body.translation()
-    this.sunk = p.y < -1.3 || Math.max(Math.abs(p.x), Math.abs(p.z)) > 500 ? this.sunk + dt : 0
+    // Without a trail the river is deeper, and its banks are too steep to climb out of.
+    this.sunk = p.y < (this.world.cfg.wild ? -0.9 : -1.3) || Math.max(Math.abs(p.x), Math.abs(p.z)) > 500 ? this.sunk + dt : 0
     if (this.sunk > 1.2) this.backToTrail('water')
   }
 
@@ -177,7 +193,42 @@ export class Race {
     if (this.phase === 'driving') this.backToTrail('reset')
   }
 
+  private leaveTrack() {
+    const { car, tracks } = this
+    if (Math.abs(car.speed) < 1.5 || car.upright < 0.85 || car.airborne > 0) return
+    const { x, z } = car.body.translation()
+    const before = tracks[tracks.length - 1] ?? this.last
+    const step = Math.hypot(x - before.x, z - before.z)
+    if (step < 2.5) return
+    // Not in the river and not on its banks: from there you would slide straight back in.
+    const { river } = this.world
+    if (!this.onBridge(x, z) && river.dist(x, z) - river.halfWidth(x) < 9) return
+    tracks.push({ x, z, heading: Math.atan2(x - before.x, z - before.z) + (car.speed < 0 ? Math.PI : 0) })
+    if (tracks.length > 40) tracks.shift()
+  }
+
+  private onBridge(x: number, z: number) {
+    const { bridge } = this.world
+    return Math.abs(x - bridge.x) < 1.9 && Math.abs(z - bridge.z) < bridge.halfLength
+  }
+
+  /** A few metres back, where the car stood well a moment ago. Asking again takes you further back. */
+  private backOnTracks() {
+    const p = this.car.body.translation()
+    let to = this.tracks.pop()
+    while (to && Math.hypot(to.x - p.x, to.z - p.z) < BACK) to = this.tracks.pop()
+    if (to) this.putDown(to.x, to.z, to.heading)
+    else this.putAt(this.last.s)
+  }
+
   private backToTrail(why: 'reset' | 'water') {
+    if (this.world.cfg.wild) {
+      this.time += RESET_PENALTY
+      this.resets++
+      this.backOnTracks()
+      this.on.moved?.(why)
+      return
+    }
     const { trail, controls } = this.world
     const p = this.car.body.translation()
     const from = this.last.s
@@ -201,14 +252,33 @@ export class Race {
 
   private restart() {
     this.car.damage = this.damageBefore = 0
+    this.tracks = []
     this.putAt(this.last.s)
     this.enter('driving')
     this.on.moved?.('wreck')
   }
 
+  /** On natural ground the car needs to start above the highest wheel. */
+  private putDown(x: number, z: number, heading: number) {
+    const s = Math.sin(heading)
+    const k = Math.cos(heading)
+    let y = -Infinity
+    for (const along of [-1.5, 0, 1.5]) for (const across of [-0.8, 0.8]) y = Math.max(y, heightAt(this.world.heights, x + s * along + k * across, z + k * along - s * across))
+    if (this.onBridge(x, z)) y = Math.max(y, this.world.bridge.y)
+    this.car.place(x, y + 0.12, z, heading)
+    this.settle()
+  }
+
   private putAt(s: number) {
     const t = this.world.trail
-    this.car.place(t.x[s], t.y[s] + 0.12, t.z[s], Math.atan2(t.tx[s], t.tz[s]))
+    const k = s % t.n
+    const heading = Math.atan2(t.tx[k], t.tz[k])
+    if (this.world.cfg.wild) return this.putDown(t.x[k], t.z[k], heading)
+    this.car.place(t.x[k], t.y[k] + 0.12, t.z[k], heading)
+    this.settle()
+  }
+
+  private settle() {
     this.past = NaN
     this.flipped = this.stuck = this.sunk = 0
     this.hint = null

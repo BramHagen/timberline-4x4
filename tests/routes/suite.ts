@@ -4,7 +4,31 @@ import { VEHICLES } from '../../src/game/vehicles'
 import { initPhysics, PhysicsWorld, RAPIER, STEP } from '../../src/physics/physics'
 import { Vehicle } from '../../src/physics/vehicle'
 import { ROUTES } from '../../src/world/routes'
-import { F, generateWorld, heightAt, STRIDE } from '../../src/world/worldgen'
+import type { World } from '../../src/world/worldgen'
+import { generateWorld } from '../../src/world/generate'
+import { F, heightAt, STRIDE } from '../../src/world/worldgen'
+
+/** The biggest difference in metres between the ground you see and the ground you drive on. */
+export const groundError = (w: World) => {
+  const { trail } = w
+  const phys = new PhysicsWorld(w)
+  let worst = 0
+  for (let i = 0; i < trail.n; i += 7) {
+    const x = trail.x[i] + 2.37
+    const z = trail.z[i] - 1.81
+    const top = heightAt(w.heights, x, z)
+    const hit = phys.world.castRay(new RAPIER.Ray({ x, y: top + 1, z }, { x: 0, y: -1, z: 0 }), 3, true)
+    // The bridge deck lies above the river bed on purpose.
+    if (hit && Math.hypot(x - w.bridge.x, z - w.bridge.z) > 20) worst = Math.max(worst, Math.abs(1 - hit.timeOfImpact))
+  }
+  phys.free()
+  return worst
+}
+
+export const sameWorld = (a: World, b: World) => {
+  const same = (p: Float32Array, q: Float32Array) => p.length === q.length && p.every((v, i) => v === q[i])
+  return same(a.trees, b.trees) && same(a.heights, b.heights) && same(a.trail.x, b.trail.x)
+}
 
 /** Everything a route has to get right. Each route has its own test file, so they run side by side. */
 export const testRoute = (id: string) => {
@@ -71,10 +95,7 @@ export const testRoute = (id: string) => {
     })
 
     it('is the same world every time', () => {
-      const again = generateWorld(cfg)
-      const same = (a: Float32Array, b: Float32Array) => a.length === b.length && a.every((v, i) => v === b[i])
-      expect(same(again.trees, w.trees)).toBe(true)
-      expect(same(again.heights, w.heights)).toBe(true)
+      expect(sameWorld(generateWorld(cfg), w)).toBe(true)
     })
   })
 
@@ -82,18 +103,7 @@ export const testRoute = (id: string) => {
     beforeAll(initPhysics)
 
     it('has solid ground exactly where you see it', () => {
-      const phys = new PhysicsWorld(w)
-      let worst = 0
-      for (let i = 0; i < trail.n; i += 7) {
-        const x = trail.x[i] + 2.37
-        const z = trail.z[i] - 1.81
-        const top = heightAt(w.heights, x, z)
-        const hit = phys.world.castRay(new RAPIER.Ray({ x, y: top + 1, z }, { x: 0, y: -1, z: 0 }), 3, true)
-        // The bridge deck lies above the river bed on purpose.
-        if (hit && Math.hypot(x - w.bridge.x, z - w.bridge.z) > 20) worst = Math.max(worst, Math.abs(1 - hit.timeOfImpact))
-      }
-      expect(worst).toBeLessThan(0.02)
-      phys.free()
+      expect(groundError(w)).toBeLessThan(0.02)
     })
 
     it.each(VEHICLES)('the $name can finish it without damage', (spec) => {

@@ -3,7 +3,7 @@ import { clockText, gapText, type Race } from '../game/race'
 import type { Best } from '../game/save'
 import type { Input } from '../input/input'
 import { h, icon, setText } from './dom'
-import { MAP, type RouteMap } from './map'
+import { MAP, trailPath, type RouteMap } from './map'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
@@ -35,6 +35,10 @@ export class Hud {
   private quietAt = 0
   private hinting = false
   private skip = 0
+  private wild = false
+  private greeted = true
+  private readonly rescueText = h('b')
+  private readonly lessonText = h('span')
 
   constructor(
     private readonly input: Input,
@@ -47,8 +51,8 @@ export class Hud {
     this.dash = h('div.card.dash', null, h('div.speed', null, this.speed, h('span', null, 'km/h', this.gear)), h('div.hurt', null, h('span', null, 'Damage'), this.hurt), h('div.bar', null, this.bar))
     this.lesson = h(
       'div.card.lesson', null,
-      ...([[['W', 'S'], 'gas and brake'], [['A', 'D'], 'steer'], [['Space'], 'handbrake'], [['R'], 'back on the trail'], [['C'], 'camera']] as [string[], string][]).map(([keys, what]) =>
-        h('span', null, ...keys.map((k) => h('kbd', null, k)), ` ${what}`),
+      ...([[['W', 'S'], 'gas and brake'], [['A', 'D'], 'steer'], [['Space'], 'handbrake'], [['R'], ''], [['C'], 'camera']] as [string[], string][]).map(([keys, what]) =>
+        h('span', null, ...keys.map((k) => h('kbd', null, k)), what ? ` ${what}` : this.lessonText),
       ),
     )
     const hold = (cls: string, key: keyof Input['touch'], label: string, content: Node | string) => {
@@ -66,7 +70,7 @@ export class Hud {
       b.addEventListener('contextmenu', (e) => e.preventDefault())
       return b
     }
-    this.rescue = h('button.rescue', { hidden: true, onclick: on.reset }, icon('reset'), 'Back on the trail', h('span', null, '+5 s'))
+    this.rescue = h('button.rescue', { hidden: true, onclick: on.reset }, icon('reset'), this.rescueText, h('span', null, '+5 s'))
     this.root = h(
       'div.hud', { hidden: true },
       h('div.card.clock', null, this.time, this.target),
@@ -90,6 +94,14 @@ export class Hud {
     this.best = best
     this.root.classList.toggle('dusk', dusk)
     this.lesson.hidden = !teach
+    this.wild = map.world.cfg.wild === true
+    this.greeted = !this.wild
+    const back = this.wild ? 'a few metres back' : 'back on the trail'
+    setText(this.lessonText, ` ${back}`)
+    setText(this.rescueText, back[0].toUpperCase() + back.slice(1))
+    const again = this.root.querySelector<HTMLElement>('.again')!
+    again.title = `${this.rescueText.textContent} (R)`
+    again.setAttribute('aria-label', this.rescueText.textContent!)
     this.message.classList.add('off')
     this.quietAt = 0
     this.hinting = false
@@ -97,11 +109,7 @@ export class Hud {
     this.rescue.hidden = true
     this.root.hidden = false
     this.counter.textContent = ''
-    const { trail } = map.world
-    const p = new Path2D()
-    for (let i = 0; i <= trail.n; i += 3) p.lineTo(map.x(trail.x[i % trail.n]), map.y(trail.z[i % trail.n]))
-    p.closePath()
-    this.course = p
+    this.course = this.wild ? new Path2D() : trailPath(map.world, map.x, map.y, 0, map.world.trail.n)
   }
 
   hide() {
@@ -169,10 +177,14 @@ export class Hud {
     this.dash.classList.toggle('bad', car.damage >= 60)
 
     const now = performance.now()
+    if (!this.greeted && race.time > 1.1) {
+      this.greeted = true
+      this.say('Find your own way', touch ? 'There is no trail.' : 'There is no trail. The arrow points straight to the control.', 3.5)
+    }
     this.rescue.hidden = !touch || race.phase !== 'driving' || !(race.hint || this.lost === race.next)
     if (race.hint && !touch && !this.hinting && now > this.quietAt) {
       const how = this.input.usesPad ? 'Press Y' : 'Press R'
-      this.say(race.hint === 'flipped' ? 'Upside down?' : 'Stuck?', `${how} to get back on the trail. That adds 5 seconds.`, 60)
+      this.say(race.hint === 'flipped' ? 'Upside down?' : 'Stuck?', `${how} to go ${this.wild ? 'a few metres back' : 'back on the trail'}. That adds 5 seconds.`, 60)
       this.hinting = true
     } else if ((this.hinting && (touch || !race.hint)) || (this.quietAt && now > this.quietAt)) {
       this.message.classList.add('off')
@@ -190,7 +202,8 @@ export class Hud {
     if (!size) return
     if (mini.width !== size) mini.width = mini.height = size
     const g = mini.getContext('2d')!
-    const metres = 210
+    // Without a trail you have to look further ahead.
+    const metres = this.wild ? 300 : 210
     const zoom = size / (metres * map.scale)
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = MAP.forest
@@ -204,10 +217,11 @@ export class Hud {
     g.strokeStyle = g.fillStyle = MAP.course
     g.lineWidth = 4.5 * px
     g.stroke(this.course)
+    const ring = this.wild ? 15 : 11
     race.world.controls.forEach((c, i) => {
       if (i < race.next) return
       g.beginPath()
-      g.arc(map.x(c.x), map.y(c.z), 11 * px, 0, 7)
+      g.arc(map.x(c.x), map.y(c.z), ring * px, 0, 7)
       g.lineWidth = 3.5 * px
       if (i === race.next) {
         g.fillStyle = '#ffffff'

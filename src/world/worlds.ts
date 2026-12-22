@@ -1,5 +1,6 @@
 import type { RouteConfig } from './routes'
-import { generateWorld, revive, type World } from './worldgen'
+import { generateWorld } from './generate'
+import { revive, type World } from './worldgen'
 
 /** A small cache that forgets what was not used for the longest time. Nine worlds would fill the memory of a phone. */
 export class Recent<T> {

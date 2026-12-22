@@ -2,7 +2,7 @@ import { clamp, wrapAngle } from '../core/math'
 import { SURFACES, type Controls, type Vehicle } from '../physics/vehicle'
 import { headingOf, type World } from '../world/worldgen'
 
-/** Follows the trail. Used by the tests and for the demo drive behind the menu. */
+/** Follows the trail, or the hidden way through a forest without one. Used by the tests and for the demo drive behind the menu. */
 export class Autopilot {
   s = 0
   /** Grip compared with a dry trail. */
@@ -12,7 +12,7 @@ export class Autopilot {
     /** 1 is brisk, lower is careful. */
     private readonly pace = 0.8,
   ) {
-    this.hold = SURFACES[world.cfg.weather].trail.grip / SURFACES.dry.trail.grip
+    this.hold = SURFACES[world.cfg.weather][world.cfg.wild ? 'forest' : 'trail'].grip / SURFACES.dry.trail.grip
   }
 
   reset(s: number) {

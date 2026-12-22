@@ -49,7 +49,7 @@ export const showSettings = (save: Save, on: SettingsEvents, closed: () => void)
 export const showHelp = (touch: boolean, closed: () => void) => {
   const thumbs: [string, string][] = [
     ['Left thumb', 'Steer'], ['Right thumb', 'Gas and brake. Keep braking to reverse'],
-    ['Stuck?', 'A button appears that puts you back on the trail. It adds 5 seconds'], ['Pause', 'Headlights, camera, sound and picture quality'],
+    ['Stuck?', 'A button appears that puts you back on the trail, or a few metres back if there is none. It adds 5 seconds'], ['Pause', 'Headlights, camera, sound and picture quality'],
   ]
   const rows: [string[], string][] = [
     [['W', '\u2191'], 'Gas'], [['S', '\u2193'], 'Brake, then reverse'], [['A', 'D'], 'Steer (or \u2190 and \u2192)'], [['Space'], 'Handbrake'],
@@ -58,6 +58,7 @@ export const showHelp = (touch: boolean, closed: () => void) => {
   const d = h<HTMLDialogElement>(
     'dialog', { 'aria-label': 'How to drive' }, h('h2', null, 'How to drive'),
     h('p', { style: 'margin-bottom:12px' }, 'Drive between the flags of every control, in order, and get back to the finish. The purple arrow points to the next one. Hitting trees damages the car: at 100% it is a wreck, and you start again from the last control while the clock keeps running.'),
+    h('p', { style: 'margin-bottom:12px' }, h('strong', null, 'Extreme routes have no trail. '), 'You choose your own way and may reach a control from any side. On the map green is thick forest, yellow is open ground, and light blue is water you can drive through.'),
     h('table.keys', null, h('tbody', null, ...(touch ? thumbs.map(([where, what]) => h('tr', null, h('td', null, h('strong', null, where)), h('td', null, what))) : rows.map(([keys, what]) => h('tr', null, h('td', null, ...keys.map((k) => h('kbd', null, k))), h('td', null, what)))))),
     touch ? null : h('p.note', { style: 'margin-bottom:16px' }, 'A gamepad works too: triggers for gas and brake, left stick to steer. On a phone you get buttons on the screen.'),
     h('div.stack', null, h('button.button', { onclick: () => d.close() }, 'Close')),
@@ -65,7 +66,7 @@ export const showHelp = (touch: boolean, closed: () => void) => {
   return open(d, closed)
 }
 
-export const showPause = (save: Save, lights: boolean, on: SettingsEvents & { lights(v: boolean): void; resume(): void; reset(): void; restart(): void; menu(): void }) => {
+export const showPause = (save: Save, lights: boolean, wild: boolean, on: SettingsEvents & { lights(v: boolean): void; resume(): void; reset(): void; restart(): void; menu(): void }) => {
   let then: () => void = on.resume
   const leave = (next: () => void) => () => {
     then = next
@@ -73,7 +74,7 @@ export const showPause = (save: Save, lights: boolean, on: SettingsEvents & { li
   }
   const d: HTMLDialogElement = h<HTMLDialogElement>(
     'dialog.paused', { 'aria-label': 'Paused' }, h('h2', null, 'Paused'),
-    h('div.stack', null, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.reset) }, 'Back on the trail, +5 s'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
+    h('div.stack', null, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.reset) }, wild ? 'A few metres back, +5 s' : 'Back on the trail, +5 s'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
     h('div', null, pick('Headlights', 'lights', [['off', 'Off'], ['on', 'On']], lights ? 'on' : 'off', (v) => on.lights(v === 'on')), ...settingsForm(save, on)),
   )
   return open(d, () => then())

@@ -19,6 +19,8 @@ const SCENES = {
   snowbridge: { route: 'first-snow', vehicle: 'drover', async run() { const f = stage.world.bridge; while (Math.hypot(stage.car.body.translation().x - f.x, stage.car.body.translation().z - f.z) > 20) skip(0.1) }, wait: 200 },
   rainford: { route: 'muddy-hollow', vehicle: 'meridian', async run() { const f = stage.world.ford; while (Math.hypot(stage.car.body.translation().x - f.x, stage.car.body.translation().z - f.z) > 14) skip(0.1) }, wait: 300 },
   rainhood: { route: 'night-rain', vehicle: 'warden', view: 'hood', async run() { skip(24) } },
+  wildford: { route: 'high-water', vehicle: 'warden', async run() { const f = stage.world.ford; while (Math.hypot(stage.car.body.translation().x - f.x, stage.car.body.translation().z - f.z) > 9) skip(0.1) }, wait: 300 },
+  wildbridge: { route: 'whiteout', vehicle: 'drover', async run() { const f = stage.world.bridge; while (Math.hypot(stage.car.body.translation().x - f.x, stage.car.body.translation().z - f.z) > 22) skip(0.1) }, wait: 200 },
   hood: { route: 'ridge-run', vehicle: 'warden', view: 'hood', async run() { skip(30) } },
   far: { route: 'last-light', vehicle: 'drover', view: 'far', async run() { skip(52) } },
   low: { route: 'morning-loop', vehicle: 'warden', quality: 'low', async run() { skip(24) } },

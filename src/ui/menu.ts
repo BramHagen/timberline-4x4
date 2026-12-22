@@ -27,6 +27,7 @@ export class Menu {
   readonly root: HTMLElement
   private readonly canvas = h<HTMLCanvasElement>('canvas')
   private readonly scale = h('p.scale')
+  private readonly about = h('p.about', { 'aria-live': 'polite' })
   private readonly weather = h('div.pick', { role: 'radiogroup', 'aria-label': 'Weather' })
   private readonly routes = h('div.routes', { role: 'radiogroup', 'aria-label': 'Route' })
   private readonly garage = h('section.garage', { 'aria-label': 'Vehicle' })
@@ -39,7 +40,7 @@ export class Menu {
   ) {
     this.root = h(
       'main.menu', { hidden: true },
-      h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas), h('div.trips', null, this.weather, this.routes)),
+      h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.frame', null, h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas)), this.about, h('div.trips', null, this.weather, this.routes)),
       this.garage,
       h('nav.tools', null, h('button.chip', { onclick: () => on.help() }, 'How to drive'), h('button.chip', { onclick: () => on.settings() }, 'Settings')),
     )
@@ -57,6 +58,7 @@ export class Menu {
     this.root.hidden = false
     this.showRoutes()
     void this.showMap()
+    this.routes.querySelector(':checked')?.closest('label')?.scrollIntoView({ block: 'nearest' })
     // Ready for Enter. Without a keyboard the focus ring would only be clutter.
     if (!matchMedia('(pointer: coarse)').matches) this.root.querySelector<HTMLElement>('.go')?.focus({ preventScroll: true })
   }
@@ -68,12 +70,14 @@ export class Menu {
 
   private choose(r: RouteConfig) {
     this.save.route = r.id
+    this.about.textContent = r.blurb
     this.on.route(r)
     void this.showMap()
   }
 
   private showRoutes() {
-    const { weather, difficulty } = this.route
+    const { weather, difficulty, blurb } = this.route
+    this.about.textContent = blurb
     this.weather.replaceChildren(
       ...WEATHERS.map(([id, name]) =>
         h('label', null, h('input', {
@@ -97,7 +101,7 @@ export class Menu {
             type: 'radio', name: 'route', value: r.id, checked: r.id === this.save.route,
             onchange: () => this.choose(r),
           }),
-          h('span', null, h('strong', null, r.name), h('small.more', null, r.blurb)),
+          h('strong', null, r.name),
           h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span', { style: 'position:absolute;clip-path:inset(50%)' }, ` ${LABEL[medal]}`) : null)),
         )
       }),

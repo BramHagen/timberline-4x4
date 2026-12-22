@@ -33,26 +33,31 @@ svg { width: 1.4em; height: 1.4em; display: block; }
 #boot p { color: var(--soft); max-width: 46ch; text-align: center; padding: 0 20px; }
 
 /* ------------------------------------------------------------------- menu */
-.menu { --map: min(48vw, calc(100dvh - 392px)); position: fixed; inset: 0; display: grid; grid-template-columns: auto 1fr; pointer-events: none; }
+.menu { --map: min(48vw, calc(100dvh - 364px)); position: fixed; inset: 0; display: grid; grid-template-columns: auto 1fr; pointer-events: none; }
 .menu > * { pointer-events: auto; }
-.sheet { background: var(--paper); height: 100dvh; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; width: calc(var(--map) + 44px); min-width: 430px; }
+.sheet { background: var(--paper); height: 100dvh; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; width: calc(var(--map) + 44px); min-width: 430px; overflow-y: auto; }
+.sheet > * { flex: none; }
 .sheet header { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
 .sheet h1 { font-size: clamp(30px, 3.1vw, 46px); }
 .scale { font-size: 14px; color: var(--soft); text-align: center; white-space: nowrap; }
 .scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; margin-top: 2px; }
-.map { position: relative; width: var(--map); aspect-ratio: 1; align-self: center; background: #fff; border: 2px solid var(--ink); }
+/* The map gets whatever height the rest leaves over, so the routes below it always fit on the screen. */
+.sheet > .frame { flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: start center; }
+.map { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; background: #fff; border: 2px solid var(--ink); }
+@container (max-height: 120px) { .map { display: none; } }
+.about { font-size: 16px; line-height: 1.3; min-height: 2.6em; }
 .map canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .25s; }
-.trips { margin-top: auto; }
 .trips .pick label { padding: 7px 6px; }
 .routes { display: grid; }
-.route { display: grid; grid-template-columns: 30px 1fr auto; gap: 0 12px; align-items: center; padding: 8px 4px 8px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.route { display: grid; grid-template-columns: 30px 1fr auto; gap: 0 10px; align-items: center; padding: 7px 4px 7px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .route:last-child { border-bottom: 0; padding-bottom: 0; }
 .route input { appearance: none; width: 26px; height: 26px; border: 3px solid var(--line); border-radius: 50%; cursor: pointer; transition: border-color .15s; }
 .route:hover input { border-color: var(--soft); }
 .route input:checked { border-color: var(--course); box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 7px var(--course); }
 .route strong { font-size: 20px; font-weight: 700; line-height: 1.15; display: block; }
 .route small { font-size: 15px; color: var(--soft); display: block; line-height: 1.3; }
-.route .facts { text-align: right; }
+.route strong { white-space: nowrap; }
+.route .facts { display: flex; gap: 0 8px; white-space: nowrap; } .route .facts small:last-child { width: 86px; }
 .route .facts b { font-weight: 700; }
 .medal { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; border: 1.5px solid var(--ink); }
 .medal.gold { background: #f0b71f; } .medal.silver { background: #cfd3d6; } .medal.bronze { background: #c47a3d; } .medal.none { background: none; border-style: dashed; }
@@ -198,7 +203,7 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 
 /* ------------------------------------------------------- smaller screens */
 @media (max-width: 1180px) and (min-aspect-ratio: 1/1) {
-  .menu { --map: min(40vw, calc(100dvh - 392px)); }
+  .menu { --map: min(40vw, calc(100dvh - 364px)); }
   .garage { grid-template-columns: 1fr auto; }
   .stats { grid-column: 1 / -1; grid-row: 2; border-left: 0; border-top: 1px solid var(--line); grid-template-columns: 1fr 1fr; }
   .stat { grid-template-columns: 96px 1fr; }
@@ -206,16 +211,16 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 }
 @media (max-height: 820px) and (min-aspect-ratio: 1/1) {
   .sheet { padding: 14px 22px; gap: 8px; }
-  .sheet .map { width: min(var(--map), calc(100dvh - 396px)); }
   .sheet h1 { font-size: 30px; white-space: nowrap; }
 }
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
   body { font-size: 15px; }
   .menu { --map: 0px; }
   .sheet { width: 340px; min-width: 0; padding: 12px 16px; gap: 6px; }
-  .map, .scale, .blurb, .route small.more { display: none; }
+  .sheet > .frame, .scale, .blurb, .about { display: none; }
+  .route .facts { display: block; text-align: right; } .route .facts small:last-child { width: auto; }
   .sheet h1 { font-size: 26px; }
-  .route { padding: 6px 2px; } .route strong { font-size: 17px; } .route small { font-size: 13px; }
+  .route { padding: 3px 2px; } .route strong { font-size: 17px; } .route small { font-size: 13px; }
   .garage { margin-bottom: 12px; grid-template-columns: 1fr auto; } .garage > div { padding: 8px 12px; }
   .stats { display: none; }
   .who { margin-bottom: 8px; } .who h2 { font-size: 22px; }
@@ -224,13 +229,19 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .tools { top: 12px; }
   .clock b { font-size: 28px; } .goal { grid-template-columns: 42px auto; } .goal .dial { width: 42px; height: 42px; } .goal svg { width: 24px; height: 24px; } .goal b { font-size: 17px; }
   .sheet { width: calc(324px + max(16px, env(safe-area-inset-left))); padding-left: max(16px, env(safe-area-inset-left)); }
-  .trips { flex: 1; margin-top: 0; } .trips .pick label { padding: 4px 6px; } .garage { margin: 0 calc(16px + env(safe-area-inset-right)) 12px 16px; width: calc(100% - 32px - env(safe-area-inset-right)); } .tools { margin-right: env(safe-area-inset-right); }
+  .trips .pick label { padding: 4px 6px; } .garage { margin: 0 calc(16px + env(safe-area-inset-right)) 12px 16px; width: calc(100% - 32px - env(safe-area-inset-right)); } .tools { margin-right: env(safe-area-inset-right); }
   dialog { padding: 16px 20px; } dialog h2 { font-size: 26px; margin-bottom: 10px; }
   .button { min-height: 46px; padding: 6px 16px; font-size: 17px; }
   .paused { width: min(720px, calc(100vw - 28px)); } .paused[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
   .paused h2 { grid-column: 1 / -1; } .paused .stack { margin: 0; gap: 8px; } .paused .note { display: none; } .paused fieldset { margin-bottom: 12px; } .paused fieldset:last-child { margin: 0; }
 }
 @media (max-height: 560px) and (max-width: 740px) and (min-aspect-ratio: 1/1) { .go { width: 94px; font-size: 22px; } }
+@media (max-width: 600px) and (min-aspect-ratio: 1/1) {
+  .menu { grid-template-columns: auto minmax(0, 1fr); }
+  .sheet { width: calc(256px + max(12px, env(safe-area-inset-left))); padding-inline: max(12px, env(safe-area-inset-left)) 12px; }
+  .garage { margin-left: 12px; width: calc(100% - 28px - env(safe-area-inset-right)); } .garage > div { padding: 8px; } .paints { gap: 4px; }
+  .route { column-gap: 6px; } .route strong { font-size: 16px; }
+}
 /* Lying flat there is width to spare: the strip opens in the middle, where the road is. */
 @media (min-aspect-ratio: 1/1) {
   .hud.touch { grid-template-columns: auto auto 1fr auto auto; column-gap: 22px; }
@@ -242,7 +253,7 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .touch .news { position: static; grid-area: 1 / 3; align-self: start; padding-top: 8px; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .menu { --map: min(calc(100vw - 32px), 62dvh); overflow-y: auto; pointer-events: auto; padding-top: max(146px, 24dvh); padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .menu { --map: min(calc(100vw - 32px), 62dvh); overflow-y: auto; pointer-events: auto; padding-top: clamp(92px, calc(100dvh - 506px - env(safe-area-inset-bottom)), 40dvh); padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
   .sheet { width: 100%; min-width: 0; height: auto; padding: 0 16px 16px; flex: 1 0 auto; }
   .sheet h1 { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 16px; width: 5em; font-size: min(25px, 6vw); line-height: .95; color: #fff; text-shadow: 0 1px 10px rgb(0 0 0 / .6); } .scale { display: none; }
   .garage { margin: 0; width: 100%; max-width: none; grid-template-columns: 1fr; }
@@ -252,8 +263,8 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .menu { display: flex; flex-direction: column; } .garage { order: -1; }
   .menu::after { content: ''; position: fixed; inset: auto 0 0; height: calc(84px + env(safe-area-inset-bottom)); background: var(--paper); z-index: 1; }
   .tools { top: calc(12px + env(safe-area-inset-top)); right: 12px; gap: 8px; } .chip { padding: 8px 12px; font-size: 16px; }
-  .route small.more { display: none; } .route { padding-block: 5px; }
-  .sheet .trips { order: 1; margin: 0; } .trips .pick label { padding: 9px 6px; } .sheet .map { order: 2; }
+  .route { padding-block: 3px; } .route .facts { display: block; text-align: right; } .route .facts small:last-child { width: auto; }
+  .sheet .trips { order: 1; } .trips .pick label { padding: 9px 6px; } .sheet > .frame { order: 2; flex: none; height: var(--map); } .sheet .about { order: 3; }
   .blurb { display: none; } .garage > div { padding: 10px 16px; } .garage .stats { padding-block: 0 2px; } .paints { margin-top: 8px; } .who h2 { font-size: 26px; }
   .mini { width: 124px; } .dash { width: 196px; } .dash .speed b { font-size: 48px; }
   .pads div:last-child { flex-direction: column-reverse; } .pads div:last-child button { width: 104px; } .pads .stop { height: 72px; }
@@ -266,7 +277,18 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .goal .dial { width: 42px; height: 42px; } .goal svg { width: 24px; height: 24px; } .goal b { font-size: 17px; }
   .lesson { flex-wrap: wrap; justify-content: center; gap: 8px 16px; width: calc(100% - 40px); bottom: 220px; }
 }
+/* On a short phone the routes matter more than the bars. */
+@media (max-aspect-ratio: 1/1) and (max-height: 610px) {
+  .garage .stats { display: none; }
+  .menu { padding-top: clamp(84px, calc(100dvh - 442px - env(safe-area-inset-bottom)), 40dvh); }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 510px) {
+  .garage .who p { display: none; } .garage > div { padding-block: 4px; }
+  .menu { padding-top: 62px; }
+}
 @media (max-width: 359px), (max-height: 300px) {
+  .chip { padding: 6px 8px; font-size: 14px; min-height: 40px; }
+  .route { column-gap: 6px; } .route strong { font-size: 16px; }
   .hud.touch { --map: 62px; }
   .rescue { font-size: 15px; padding: 0 10px 0 8px; gap: 6px; } .rescue span { font-size: 14px; } .rescue svg { width: 18px; height: 18px; }
 }

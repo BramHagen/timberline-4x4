@@ -250,7 +250,7 @@ export class App {
         stage.rig.snap(headingOf(2 * (p.x * p.z + p.w * p.y), 1 - 2 * (p.x * p.x + p.y * p.y)))
         stage.effects!.lift()
         if (why === 'wreck') stage.carView!.repair()
-        else hud.say(`+${RESET_PENALTY} seconds`, why === 'water' ? 'That was too deep. Back on the trail.' : 'Back on the trail.', 2)
+        else hud.say(`+${RESET_PENALTY} seconds`, `${why === 'water' ? 'That was too deep. ' : ''}${cfg.wild ? 'A few metres back.' : 'Back on the trail.'}`, 2)
       },
       finished: (r) => void this.finish(r),
     })
@@ -296,7 +296,7 @@ export class App {
     this.input.enabled = false
     this.sound.setQuiet(true)
     this.show(
-      showPause(this.save, this.stage.carView!.lights, {
+      showPause(this.save, this.stage.carView!.lights, this.loaded!.wild === true, {
         ...this.settings,
         lights: (on) => {
           this.stage.carView!.lights = on
@@ -451,9 +451,10 @@ export class App {
     const sheet = this.menu.root.querySelector('.sheet')!.getBoundingClientRect()
     const card = this.menu.root.querySelector('.garage')!.getBoundingClientRect()
     if (innerWidth <= innerHeight) {
+      // The car stands in the strip above its card, however high that is.
       rig.shiftX = 0
-      rig.shiftY = 0.63
-      rig.room = 1.1
+      rig.shiftY = 1 - ((card.top + this.menu.root.scrollTop) * 1.54) / innerHeight
+      rig.room = 1.1 * clamp((card.top + this.menu.root.scrollTop) / (innerWidth * 0.4), 0.5, 1)
       return
     }
     const middle = (sheet.right + innerWidth) / 2

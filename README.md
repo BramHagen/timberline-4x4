@@ -8,18 +8,21 @@ Drive a 4x4 through the forest from control to control, and bring it home in one
 
 ![The same car on White ridge, in the snow](docs/snow.jpg)
 
+![Deep woods, an Extreme route: no trail, find your own way](docs/extreme.jpg)
+
 It is the big brother of [driving-car](https://github.com/BramHagen/driving-car): the same idea, built again from scratch.
 
 ## The game
 
-- **Nine routes.** Three dry, three in the rain and three in the snow, each time an easy, a medium and a hard one. Every route crosses the river twice: over a bridge and through a ford.
+- **Twelve routes.** Four dry, four in the rain and four in the snow, from easy to extreme. Every route crosses the river twice.
+- **Extreme has no trail.** Not in the forest and not on the map, which shows only the controls. You pick your own way between the trees, and there is always more than one. On the map green is thick forest, yellow is open ground and light blue is water shallow enough to drive through.
 - **Weather you can feel.** Rain makes the trail slippery and snow even more so. You need more room to stop, and too much speed carries you into the trees.
 
-  | | Easy | Medium | Hard |
-  | --- | --- | --- | --- |
-  | Dry | Morning loop | Ridge run | Last light |
-  | Rain | Drizzle loop | Muddy hollow | Night rain |
-  | Snow | First snow | White ridge | Blizzard |
+  | | Easy | Medium | Hard | Extreme |
+  | --- | --- | --- | --- | --- |
+  | Dry | Morning loop | Ridge run | Last light | Deep woods |
+  | Rain | Drizzle loop | Muddy hollow | Night rain | High water |
+  | Snow | First snow | White ridge | Blizzard | Whiteout |
 
 - **Three vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The bars on their cards are checked against the driving physics by a test.
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
@@ -33,7 +36,7 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 | W S or ↑ ↓ | Gas, brake and reverse |
 | A D or ← → | Steer |
 | Space | Handbrake |
-| R | Back on the trail, adds 5 seconds |
+| R | Back on the trail (on Extreme: a few metres back), adds 5 seconds |
 | C | Change camera |
 | L | Headlights |
 | B | Look back |

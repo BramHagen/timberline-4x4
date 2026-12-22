@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { mulberry32, TAU } from '../core/math'
-import { LOG_LENGTH } from '../physics/physics'
-import { F, PLANT, type World } from '../world/worldgen'
+import { F, LOG_LENGTH, PLANT, type World } from '../world/worldgen'
 import type { Assets } from './assets'
 import { define, patch } from './atmosphere'
 import type { GroundData } from './groundData'

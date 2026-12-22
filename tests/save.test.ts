@@ -5,9 +5,11 @@ import { ROUTES, WEATHERS } from '../src/world/routes'
 const splits = Array.from({ length: ROUTES[0].controls + 1 }, (_, i) => i + 1)
 
 describe('the list of routes', () => {
-  it('has an easy, a medium and a hard one for every kind of weather', () => {
-    for (const [weather] of WEATHERS) expect(ROUTES.filter((r) => r.weather === weather).map((r) => r.difficulty)).toEqual(['Easy', 'Medium', 'Hard'])
-    expect(new Set(ROUTES.map((r) => r.id)).size).toBe(9)
+  it('has an easy, a medium, a hard and an extreme one for every kind of weather', () => {
+    for (const [weather] of WEATHERS) expect(ROUTES.filter((r) => r.weather === weather).map((r) => r.difficulty)).toEqual(['Easy', 'Medium', 'Hard', 'Extreme'])
+    expect(new Set(ROUTES.map((r) => r.id)).size).toBe(12)
+    // Only the extreme ones have no trail.
+    for (const r of ROUTES) expect(r.wild === true).toBe(r.difficulty === 'Extreme')
   })
 })
 

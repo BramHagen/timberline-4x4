@@ -2,7 +2,7 @@ import { F, HALF, N, STRIDE, type Control, type World } from '../world/worldgen'
 
 /** Colours from printed orienteering maps. */
 export const MAP = {
-  open: '#fbd98a', forest: '#ffffff', thick: '#bfe0b4', thicker: '#8cc58a', water: '#58b7e6', shore: '#1d5f86',
+  open: '#fbd98a', forest: '#ffffff', thick: '#bfe0b4', thicker: '#8cc58a', water: '#58b7e6', shallow: '#c4e8f7', shore: '#1d5f86',
   contour: '#c17a3f', track: '#3a342c', course: '#c0269f', ink: '#23261f',
 }
 
@@ -45,17 +45,21 @@ const contours = (h: Float32Array, n: number, interval: number, path: (level: nu
 /** Draws the terrain of a route like a printed map: forest, clearings, water, contours and the track. */
 export const drawMap = (world: World, pixels: number): RouteMap => {
   const { trail, heights } = world
+  const wild = world.cfg.wild === true
   let x0 = Infinity
   let x1 = -Infinity
   let z0 = Infinity
   let z1 = -Infinity
-  for (let i = 0; i < trail.n; i++) {
-    x0 = Math.min(x0, trail.x[i])
-    x1 = Math.max(x1, trail.x[i])
-    z0 = Math.min(z0, trail.z[i])
-    z1 = Math.max(z1, trail.z[i])
+  const add = (wx: number, wz: number) => {
+    x0 = Math.min(x0, wx)
+    x1 = Math.max(x1, wx)
+    z0 = Math.min(z0, wz)
+    z1 = Math.max(z1, wz)
   }
-  const span = Math.min(HALF * 2 - 8, Math.max(x1 - x0, z1 - z0) + 150)
+  // The edges of the map must not give away the hidden way.
+  if (wild) for (const c of [...world.controls, world.bridge]) add(c.x, c.z)
+  else for (let i = 0; i < trail.n; i++) add(trail.x[i], trail.z[i])
+  const span = Math.min(HALF * 2 - 8, Math.max(x1 - x0, z1 - z0) + (wild ? 290 : 150))
   const keep = (c: number) => Math.min(HALF - span / 2 - 2, Math.max(-HALF + span / 2 + 2, c))
   const cx = keep((x0 + x1) / 2)
   const cz = keep((z0 + z1) / 2)
@@ -142,6 +146,14 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
   g.stroke(wet)
   g.fillStyle = MAP.water
   g.fill(wet)
+  // Light blue: shallow enough to drive through.
+  if (river.shallows.length) {
+    g.save()
+    g.clip(wet)
+    g.fillStyle = MAP.shallow
+    for (const s of river.shallows) g.fillRect(x(s + 13), y(river.z(s) + 30), 26 * scale, 60 * scale)
+    g.restore()
+  }
 
   const thin = new Path2D()
   const thick = new Path2D()
@@ -162,13 +174,15 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
     g.fill()
   }
 
-  const line = trailPath(world, x, y, 0, trail.n)
-  g.strokeStyle = MAP.track
-  g.lineWidth = pixels / 150
-  g.stroke(line)
-  g.strokeStyle = '#f1e3c4'
-  g.lineWidth = pixels / 270
-  g.stroke(line)
+  if (!wild) {
+    const line = trailPath(world, x, y, 0, trail.n)
+    g.strokeStyle = MAP.track
+    g.lineWidth = pixels / 150
+    g.stroke(line)
+    g.strokeStyle = '#f1e3c4'
+    g.lineWidth = pixels / 270
+    g.stroke(line)
+  }
   // Bridge: two short black bars beside the track.
   const { bridge } = world
   g.strokeStyle = MAP.ink
@@ -186,7 +200,7 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
   return { world, base, scale, x, y }
 }
 
-const trailPath = (world: World, x: (v: number) => number, y: (v: number) => number, from: number, count: number): Path2D => {
+export const trailPath = (world: World, x: (v: number) => number, y: (v: number) => number, from: number, count: number): Path2D => {
   const { trail } = world
   const p = new Path2D()
   for (let k = 0; k <= count; k += 3) {
@@ -215,7 +229,8 @@ export const drawCourse = (g: CanvasRenderingContext2D, map: RouteMap, size: num
   const shown = progress * controls.length
   const gap = Math.ceil(r / (map.scale * k)) + 1
   // The line leaves the inside of every circle free, so you can read the map there.
-  for (let i = 0; i < controls.length; i++) {
+  // Without a trail there is no line at all: how you get there is up to you.
+  if (!world.cfg.wild) for (let i = 0; i < controls.length; i++) {
     const part = Math.min(1, shown - i)
     if (part <= 0) break
     const from = stops[i].s
@@ -262,7 +277,7 @@ export const drawCourse = (g: CanvasRenderingContext2D, map: RouteMap, size: num
       const wx = c.x + nx * off * s
       const wz = c.z + nz * off * s
       let near = Infinity
-      for (let j = 0; j < trail.n; j += 4) near = Math.min(near, Math.hypot(trail.x[j] - wx, trail.z[j] - wz))
+      if (!world.cfg.wild) for (let j = 0; j < trail.n; j += 4) near = Math.min(near, Math.hypot(trail.x[j] - wx, trail.z[j] - wz))
       for (const o of stops) if (o !== c) near = Math.min(near, Math.hypot(o.x - wx, o.z - wz) * 0.8)
       if (near > best) {
         best = near

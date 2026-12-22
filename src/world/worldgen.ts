@@ -9,20 +9,24 @@ export const HALF = SIZE / 2
 export const WATER_LEVEL = 0
 
 /** How far from the trail its distance is still recorded. */
-const STAMP_RADIUS = 16
+export const STAMP_RADIUS = 16
 /** The loop crosses the river at plus and minus this x. */
-const LOOP_X = 345
-const LOOP_Z = 312
-const BRIDGE_DECK = 2.1
+export const LOOP_X = 345
+export const LOOP_Z = 312
+export const BRIDGE_DECK = 2.1
 const FORD_DEPTH = 0.34
 
 export const TREE = { fir: 0, firSlim: 1, pine: 2, broadleaf: 3 } as const
 export const PLANT = { fern: 0, shrub: 1, sapling: 2 } as const
+/** Size of the two kinds of fallen logs. */
+export const LOG_LENGTH = [5.2, 6.4]
+export const LOG_RADIUS = [0.24, 0.36]
 
 /** Things placed in the world, `STRIDE` numbers each. */
 export const STRIDE = 8
 export const F = { x: 0, y: 1, z: 2, scale: 3, rot: 4, kind: 5, radius: 6, tint: 7 } as const
 
+/** The way around. On a wild route it is hidden: it only proves that you can get through. */
 export interface Trail {
   /** Number of points, one per metre. The last one connects to the first. */
   n: number
@@ -82,6 +86,8 @@ export class River {
   constructor(
     seed: number,
     readonly lakeX: number,
+    /** Where you can drive through the water, on routes without a trail. */
+    readonly shallows: number[] = [],
   ) {
     this.noise = new Noise2(seed)
   }
@@ -96,6 +102,11 @@ export class River {
   halfWidth(x: number): number {
     const d = (x - this.lakeX) / 52
     return 4.4 + this.noise.at(x / 37, 9.1) * 0.8 + 24 * Math.exp(-d * d)
+  }
+
+  /** 1 in the middle of a shallow stretch, 0 where the river has its normal depth. */
+  shallow(x: number): number {
+    return this.shallows.reduce((most, s) => Math.max(most, smoothstep(20, 12.5, Math.abs(x - s))), 0)
   }
 
   /** Distance from the middle of the river, corrected for its direction. */
@@ -146,7 +157,7 @@ export const headingOf = (dx: number, dz: number) => Math.atan2(dx, dz)
 
 // ---------------------------------------------------------------- trail
 
-const smoothLoop = (src: Float64Array, sigma: number): Float64Array => {
+export const smoothLoop = (src: Float64Array, sigma: number): Float64Array => {
   const n = src.length
   const r = Math.ceil(sigma * 3)
   const kernel = Array.from({ length: r * 2 + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)))
@@ -180,7 +191,7 @@ export const limitGrade = (h: Float64Array, grade: number): Float64Array => {
   return low.map((v, i) => (v + high[i]) / 2)
 }
 
-const resampleLoop = (px: Float64Array, pz: Float64Array): [Float64Array, Float64Array] => {
+export const resampleLoop = (px: Float64Array, pz: Float64Array): [Float64Array, Float64Array] => {
   const m = px.length
   const cum = new Float64Array(m + 1)
   for (let i = 0; i < m; i++) cum[i + 1] = cum[i] + Math.hypot(px[(i + 1) % m] - px[i], pz[(i + 1) % m] - pz[i])
@@ -228,7 +239,7 @@ const layTrail = (cfg: RouteConfig, noise: Noise2): [Float64Array, Float64Array]
 
 // ---------------------------------------------------------------- world
 
-export const generateWorld = (cfg: RouteConfig, onProgress?: (p: number) => void): World => {
+export const generateTrailWorld = (cfg: RouteConfig, onProgress?: (p: number) => void): World => {
   const rng = mulberry32(cfg.seed)
   const hills = new Noise2(cfg.seed + 1)
   const detail = new Noise2(cfg.seed + 2)

@@ -1,12 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { F, HALF, N, SIZE, STRIDE, type World } from '../world/worldgen'
+import { F, HALF, LOG_LENGTH, LOG_RADIUS, N, SIZE, STRIDE, type World } from '../world/worldgen'
 
 export { RAPIER }
 
 export const STEP = 1 / 120
 export const GRAVITY = 9.81
-export const LOG_LENGTH = [5.2, 6.4]
-export const LOG_RADIUS = [0.24, 0.36]
 
 /** Size of one area in metres. */
 const AREA = 20

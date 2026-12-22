@@ -1,0 +1,32 @@
+// Checks that every route, the map and the Drive button fit on the screen, at many window sizes. Pictures of the first few.
+// usage: node tools/fits.mjs <base url> <out prefix> [WxH ...]
+import { chromium } from 'playwright-core'
+const [base, out, ...own] = process.argv.slice(2)
+const sizes = own.length ? own : ['1536x730', '1280x585', '1920x945', '1366x625', '2560x1300', '1100x700', '1024x768', '1600x900', '390x664', '360x560', '360x640', '412x740', '320x480', '844x340', '667x331', '568x256', '820x1100']
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
+try {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 730 }, hasTouch: true })
+  page.on('pageerror', (e) => console.log('[pageerror]', e.stack.slice(0, 500)))
+  await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, quality: 'low', taught: true })), process.env.ROUTE ?? 'whiteout')
+  await page.goto(`${base}?dev`)
+  await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
+  for (const size of sizes) {
+    const [width, height] = size.split('x').map(Number)
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(350)
+    console.log(size, await page.evaluate(() => {
+      const go = document.querySelector('.go').getBoundingClientRect()
+      const floor = innerWidth < innerHeight ? go.top - 6 : innerHeight
+      const bad = [...document.querySelectorAll('.route')].filter((r) => r.getBoundingClientRect().bottom > floor + 0.5).map((r) => `${r.querySelector('strong').textContent} is ${Math.round(r.getBoundingClientRect().bottom - floor)} px too low`)
+      const wide = [...document.querySelectorAll('.route')].filter((r) => r.scrollWidth > r.clientWidth + 1 || r.querySelector('strong').getBoundingClientRect().height > 30 || r.querySelector('strong').getBoundingClientRect().right > r.querySelector('.facts').getBoundingClientRect().left).length
+      // Nothing may stick out sideways, and the title may not run under the buttons.
+      const out = ['.go', '.garage', '.garage label', '.garage button', '.tools', '.sheet'].filter((q) => [...document.querySelectorAll(q)].some((e) => { const b = e.getBoundingClientRect(); return b.right > innerWidth + 0.5 || b.left < -0.5 }))
+      const title = document.createRange(); title.selectNodeContents(document.querySelector('.sheet h1'))
+      const a = title.getBoundingClientRect(), b = document.querySelector('.tools').getBoundingClientRect()
+      if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) out.push('title under the buttons')
+      const g = document.querySelector('.garage').getBoundingClientRect(), m = document.querySelector('.map').getBoundingClientRect(), t = document.querySelector('.trips').getBoundingClientRect()
+      return `${bad.length ? bad.join(', ') : 'every route fits'}${wide ? `, ${wide} rows too wide` : ''}${out.length ? `, OFF THE SIDE: ${out.join(' ')}` : ''} | map ${Math.round(m.width)}x${Math.round(m.height)}, card ${Math.round(g.top)}-${Math.round(g.bottom)}, list ${Math.round(t.top)}-${Math.round(t.bottom)}, Drive ${Math.round(go.top)}-${Math.round(go.bottom)}`
+    }))
+    await page.screenshot({ path: `${out}-${size}.jpg`, type: 'jpeg', quality: 86 })
+  }
+} catch (e) { console.log('STOPPED', e.message.slice(0, 500)) } finally { await browser.close() }

@@ -1,5 +1,5 @@
 import { ROUTES } from './routes'
-import { generateWorld } from './worldgen'
+import { generateWorld } from './generate'
 
 self.onmessage = (e: MessageEvent<string>) => {
   const world = generateWorld(ROUTES.find((r) => r.id === e.data)!)

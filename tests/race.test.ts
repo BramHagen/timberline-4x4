@@ -8,10 +8,10 @@ const DT = 1 / 60
 const GO = { drive: 1, steer: 0, handbrake: false }
 
 /** A stand-in for the car that goes exactly where the test says. */
-const setup = (on: RaceEvents = {}) => {
+const setup = (on: RaceEvents = {}, world = flatWorld()) => {
   const p = { x: 0, y: 5, z: -400 }
   const car = { body: { translation: () => ({ ...p }) }, damage: 0, speed: 10, upright: 1, place: vi.fn((x: number, y: number, z: number) => Object.assign(p, { x, y, z })) }
-  const race = new Race(flatWorld(), car as unknown as Vehicle, on)
+  const race = new Race(world, car as unknown as Vehicle, on)
   const wait = (s: number) => { for (let t = 0; t < s - 1e-9; t += DT) race.step(DT, GO) }
   const to = (x: number, z: number) => {
     const from = { ...p }
@@ -184,6 +184,53 @@ describe('getting back on the trail', () => {
     const { race, car } = setup()
     race.reset()
     expect(car.place).not.toHaveBeenCalled()
+  })
+})
+
+describe('a route without a trail', () => {
+  const wild = () => ({ ...flatWorld(), cfg: ROUTES.find((r) => r.wild)! })
+
+  it('counts a control from any side, but only when you are really there', () => {
+    const missed = vi.fn()
+    const { race, start, to } = setup({ missed }, wild())
+    start()
+    to(9, -320)
+    to(9, -280)
+    expect(race.next).toBe(0)
+    expect(missed).not.toHaveBeenCalled()
+    // Straight from the side, where a normal gate has its post.
+    to(20, -300)
+    to(1, -300)
+    expect(race.next).toBe(1)
+  })
+  it('takes you back over your own tracks instead of to a trail, and further every time you ask', () => {
+    const { race, p, start, to } = setup({}, wild())
+    start()
+    to(60, -400)
+    to(60, -360)
+    const t = race.time
+    race.reset()
+    expect(race.time).toBeCloseTo(t + RESET_PENALTY)
+    // Not to x = 0, where the hidden way is.
+    expect(p.x).toBeCloseTo(60, 0)
+    expect(p.z).toBeLessThan(-365)
+    expect(p.z).toBeGreaterThan(-371)
+    const first = p.z
+    race.reset()
+    expect(p.z).toBeLessThan(first - 5)
+    for (let i = 0; i < 12; i++) race.reset()
+    // Out of tracks: back to the start.
+    expect([p.x, p.z]).toEqual([0, -400])
+  })
+  it('never puts you back in the river or on its banks', () => {
+    const world = wild()
+    const { race, p, start, to } = setup({}, world)
+    const bank = world.river.z(30) - world.river.halfWidth(30)
+    start()
+    to(30, -330)
+    to(30, bank - 1)
+    race.reset()
+    expect(p.z).toBeLessThan(bank - 8)
   })
 })
 
