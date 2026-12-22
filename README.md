@@ -1,0 +1,66 @@
+# Timberline 4x4
+
+Drive a 4x4 through the forest from control to control, and bring it home in one piece.
+
+**[Play it in your browser](https://bramhagen.github.io/timberline-4x4/)**
+
+![The Warden on the Morning loop](docs/drive.jpg)
+
+It is the big brother of [driving-car](https://github.com/BramHagen/driving-car): the same idea, built again from scratch.
+
+## The game
+
+- **Three routes.** Morning loop is wide and gentle, Ridge run is steep, and Last light is a narrow, muddy trail at dusk. Each one crosses the river twice: over a bridge and through a ford.
+- **Three vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The bars on their cards are checked against the driving physics by a test.
+- **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
+- **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
+- **Medals and best times.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| W S or ↑ ↓ | Gas, brake and reverse |
+| A D or ← → | Steer |
+| Space | Handbrake |
+| R | Back on the trail, adds 5 seconds |
+| C | Change camera |
+| L | Headlights |
+| B | Look back |
+| H | Horn |
+| Esc or P | Pause |
+
+A gamepad works too, and phones get buttons on the screen. If driving is not smooth, choose a lower picture quality under Settings.
+
+## Run it yourself
+
+```sh
+npm install
+npm run dev      # play at http://localhost:5173
+npm test         # rules, physics, routes, sound
+npm run build    # puts the finished site in dist/
+```
+
+`dist/` is a plain static site with relative links, so you can put it in any folder on any web server.
+
+## How it is made
+
+| Folder | What is in it |
+| --- | --- |
+| `src/world` | Makes the terrain, trail, river and forest from a seed |
+| `src/physics` | The car: suspension, tyres, gearbox and damage, on top of [Rapier](https://rapier.rs) |
+| `src/render` | Everything you see, with [three.js](https://threejs.org) |
+| `src/game` | Rules, vehicles, saved times, and the autopilot the tests drive with |
+| `src/audio` | All sound, made in the browser without audio files |
+| `src/ui` | Menu, maps and the display while driving |
+| `tools` | Scripts that build the vehicle models and textures, and test the game in Chrome |
+
+The vehicles are modelled by script in Blender: `BLENDER=/path/to/blender sh tools/vehicles/build.sh`.
+
+## Credits
+
+The code is under the [MIT licence](LICENSE).
+
+- Ground, bark, plants, rocks, logs and skies are made from assets by [Poly Haven](https://polyhaven.com), all CC0.
+- The font is [National Park](https://nationalparktypeface.com), under the SIL Open Font License.
+- The vehicles are original designs and not based on any real model.

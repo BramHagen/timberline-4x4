@@ -1,0 +1,34 @@
+type Child = Node | string | null | undefined | false
+type Props = Record<string, unknown>
+
+/** Makes an element: h('button.big', { onclick }, 'Text'). */
+export const h = <T extends HTMLElement = HTMLElement>(tag: string, props?: Props | null, ...children: Child[]): T => {
+  const [name, ...classes] = tag.split('.')
+  const el = document.createElement(name) as T
+  if (classes.length) el.className = classes.join(' ')
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener)
+    else if (k in el && k !== 'style') (el as unknown as Props)[k] = v
+    else el.setAttribute(k, v === true ? '' : String(v))
+  }
+  for (const c of children) if (c) el.append(c)
+  return el
+}
+
+/** Writes text only when it changed, so the browser has nothing to do most frames. */
+export const setText = (el: HTMLElement, text: string) => {
+  if (el.textContent !== text) el.textContent = text
+}
+
+const ICONS = {
+  prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pause: 'M8 5v14M16 5v14',
+  reset: 'M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6',
+}
+export const icon = (name: keyof typeof ICONS): SVGElement => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  s.setAttribute('viewBox', '0 0 24 24')
+  s.setAttribute('aria-hidden', 'true')
+  s.innerHTML = `<path d="${ICONS[name]}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>`
+  return s
+}

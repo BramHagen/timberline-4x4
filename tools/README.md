@@ -1,0 +1,13 @@
+# Tools
+
+Not needed to play or build the game.
+
+- `vehicles/`: Blender scripts that model the three vehicles. Run `build.sh`.
+- `assets/`: turn Poly Haven downloads into the textures in `public/`.
+- `play.mjs`: plays the whole game in Chrome with the autopilot and photographs every screen.
+- `menu.mjs`: pictures of the start screen for every route.
+- `shot.mjs`: pictures at chosen moments. `perf.mjs`: what every part of the scene costs per frame.
+
+The browser scripts need a running server and Chrome: `node tools/play.mjs http://localhost:5173/ out/play`.
+
+The game listens to them when you add `?dev` to the address.

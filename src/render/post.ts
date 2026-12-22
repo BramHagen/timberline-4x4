@@ -76,7 +76,7 @@ uniform vec2 uTexel; uniform float uTime; uniform float uFade; uniform float uRa
 vec3 film(vec3 c) {
   c = AgXToneMapping(c);
   // A little more punch than plain AgX: deeper shadows, richer greens.
-  c = pow(max(c, vec3(0.0)), vec3(1.16)) * 1.12;
+  c = pow(max(c, vec3(0.0)), vec3(1.24)) * 1.17;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(l), c, 1.24), vec3(0.0));
 }
@@ -164,7 +164,7 @@ void main() {
     if (q.rays) {
       p.copy(camera.position).addScaledVector(sun, 1000).project(camera)
       const facing = camera.getWorldDirection(d).dot(sun)
-      rays = Math.max(0, Math.min(1, (facing - 0.1) * 2.0)) * 0.36
+      rays = Math.max(0, Math.min(1, (facing - 0.1) * 2.0)) * 0.2
       if (rays > 0) {
         const at = new THREE.Vector2(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
         this.run(this.mask, this.raysA, { tScene: this.scene.texture, tDepth: this.scene.depthTexture, uSun: at, uAspect: this.w / this.h })

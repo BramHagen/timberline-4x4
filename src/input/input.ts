@@ -15,7 +15,8 @@ export class Input {
   readonly controls: Controls = { drive: 0, steer: 0, handbrake: false }
   lookBack = false
   enabled = false
-  onAction: (a: Action) => void = () => {}
+  /** Returns true when the action did something. */
+  onAction: (a: Action) => boolean = () => false
   /** Set by the on-screen buttons. */
   readonly touch = { left: false, right: false, gas: false, brake: false }
   /** Becomes true once someone touches the screen. */
@@ -29,7 +30,8 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const action = ACTIONS[e.code]
-      if (action && !e.repeat) this.onAction(action)
+      // Without this, the Escape that opens the pause screen would close it again right away.
+      if (action && !e.repeat && this.onAction(action)) e.preventDefault()
       if (!KEYS[e.code]) return
       if (this.enabled) e.preventDefault()
       this.down.add(KEYS[e.code])

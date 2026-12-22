@@ -15,6 +15,10 @@ export class CameraRig {
   /** Where the car sits on screen in the menu, -1 to 1. */
   shiftX = 0
   shiftY = 0
+  /** Part of the screen width that is free for the car. */
+  room = 1
+  /** From which side to look, measured from the nose of the car. */
+  side = 0.75
   private yaw = 0
   private y = 0
   private shake = 0
@@ -43,11 +47,11 @@ export class CameraRig {
 
     if (this.showroom) {
       this.orbit += dt * 0.07
-      const a = heading + 0.55 + Math.sin(this.orbit) * 0.75
-      const r = 6.1 + (spec.body.front - spec.body.rear - 4) * 0.55
-      const aspect = camera.aspect
-      const back = aspect < 1 ? r * 1.5 : r
-      camera.position.set(pos.x + Math.sin(a) * back, pos.y + 1.35, pos.z + Math.cos(a) * back)
+      const a = heading + this.side + Math.sin(this.orbit) * 0.32
+      const length = spec.body.front - spec.body.rear
+      const wide = Math.tan((40 * Math.PI) / 360) * camera.aspect
+      const back = Math.max(5.6, (length * 0.72) / (wide * this.room) + 1.2)
+      camera.position.set(pos.x + Math.sin(a) * back, pos.y + 1.5, pos.z + Math.cos(a) * back)
       if (world) camera.position.y = Math.max(camera.position.y, heightAt(world.heights, camera.position.x, camera.position.z) + 0.75)
       camera.fov = 40
       camera.lookAt(pos.x, pos.y + 0.95, pos.z)

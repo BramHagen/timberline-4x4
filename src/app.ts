@@ -1,0 +1,426 @@
+import { Sound } from './audio/sound'
+import { clamp } from './core/math'
+import { Autopilot } from './game/autopilot'
+import { Race, RESET_PENALTY, type Result } from './game/race'
+import { loadSave, storeSave } from './game/save'
+import { VEHICLES } from './game/vehicles'
+import { Input, type Action } from './input/input'
+import { initPhysics, STEP } from './physics/physics'
+import { loadAssets, onLoadProgress } from './render/assets'
+import { VIEWS } from './render/cameraRig'
+import { CarView } from './render/carView'
+import { Stage } from './render/stage'
+import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type SettingsEvents } from './ui/dialogs'
+import { Hud } from './ui/hud'
+import { FONT, mapFor, Menu } from './ui/menu'
+import { ROUTES, type RouteConfig } from './world/routes'
+import { headingOf } from './world/worldgen'
+import { worldFor } from './world/worlds'
+
+type Mode = 'loading' | 'menu' | 'race' | 'results'
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Ties everything together: which screen you are on, and what a button does there. */
+export class App {
+  readonly stage: Stage
+  readonly input = new Input()
+  readonly sound = new Sound()
+  readonly save = loadSave(matchMedia('(pointer: coarse)').matches)
+  mode: Mode = 'loading'
+  race: Race | null = null
+  /** Lets the computer drive, for testing. */
+  pilot: Autopilot | null = null
+  private readonly menu: Menu
+  private readonly hud: Hud
+  private readonly veil = document.getElementById('veil')!
+  private dialog: HTMLDialogElement | null = null
+  private loaded: RouteConfig | null = null
+  private loading: Promise<void> | null = null
+  private last = 0
+  private owed = 0
+  private carTurn = 0
+
+  constructor() {
+    this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement, this.save.quality)
+    this.stage.rig.view = this.save.view
+    this.sound.setVolume(this.save.volume)
+    this.hud = new Hud(this.input, { pause: () => this.pause(), reset: () => this.race?.reset() })
+    this.menu = new Menu(this.save, {
+      route: () => {
+        this.sound.click()
+        this.keep()
+        void this.showRoute()
+      },
+      vehicle: () => {
+        this.sound.click()
+        this.keep()
+        void this.showCar()
+      },
+      paint: (v, i) => {
+        this.sound.click()
+        this.keep()
+        this.stage.carView?.setPaint(v.paints[i].color)
+      },
+      drive: () => void this.drive(),
+      settings: () => this.show(showSettings(this.save, this.settings, () => (this.dialog = null))),
+      help: () => this.show(showHelp(() => (this.dialog = null))),
+    })
+    document.getElementById('ui')!.append(this.menu.root, this.hud.root)
+    this.input.onAction = (a) => this.act(a)
+    for (const name of ['pointerdown', 'keydown', 'touchend']) addEventListener(name, () => this.sound.unlock(), { passive: true })
+    document.addEventListener('visibilitychange', () => document.hidden && this.pause())
+    this.stage.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault()
+      this.fail('The graphics card dropped the game. Reload the page to carry on.')
+    })
+  }
+
+  async start() {
+    const legs = [...document.querySelectorAll<SVGPathElement>('#boot .leg')]
+    const progress = (p: number) => legs.forEach((l, i) => (l.style.strokeDashoffset = String(1 - clamp(p * legs.length - i, 0, 1))))
+    onLoadProgress((p) => progress(p * 0.55))
+    void worldFor(this.menu.route)
+    const [assets] = await Promise.all([loadAssets(this.stage.renderer), initPhysics(), document.fonts.load('800 40px "National Park Variable"'), document.fonts.load('700 20px "National Park Variable"')])
+    onLoadProgress(() => {})
+    this.stage.assets = assets
+    await this.loadRoute(this.menu.route, (p) => progress(0.55 + p * 0.45))
+    progress(1)
+    this.toMenu()
+    requestAnimationFrame((t) => {
+      this.last = t
+      this.loop(t)
+    })
+    const boot = document.getElementById('boot')!
+    boot.classList.add('gone')
+    setTimeout(() => boot.remove(), 600)
+    // Have the other maps ready before you ask for them.
+    for (const r of ROUTES) await mapFor(r)
+  }
+
+  fail(text: string) {
+    const boot = document.getElementById('boot')
+    if (boot) {
+      boot.querySelector('svg')?.remove()
+      document.getElementById('boot-text')!.textContent = text
+      return
+    }
+    const box = document.createElement('div')
+    box.id = 'boot'
+    box.setAttribute('role', 'alert')
+    box.innerHTML = '<h1>Timberline 4x4</h1><p></p>'
+    box.querySelector('p')!.textContent = text
+    document.body.append(box)
+  }
+
+  // ------------------------------------------------------------------- loading
+
+  private async loadRoute(cfg: RouteConfig, tick: (p: number) => void = () => {}) {
+    await this.stage.loadRoute(cfg, FONT, tick)
+    this.loaded = cfg
+    await this.putCar()
+    tick(0.9)
+    await this.stage.warmUp()
+    tick(1)
+  }
+
+  private async putCar() {
+    const spec = this.menu.vehicle
+    const turn = ++this.carTurn
+    const view = await CarView.create(spec, spec.paints[this.save.paint[spec.id] ?? 0].color)
+    // Someone who clicks through quickly only gets the last one.
+    if (turn !== this.carTurn) return
+    this.stage.setVehicle(spec, view)
+    view.lights = this.loaded!.sky.night > 0
+    this.sound.setVehicle(spec)
+    this.sound.setPlace(this.loaded!.sky.night > 0)
+    this.stage.car!.onImpact = (i) => {
+      if (this.mode === 'menu') return
+      view.dent(i)
+      this.stage.effects!.crash(i.x, i.y, i.z, i.force, i.ground)
+      this.stage.rig.bump(i.force)
+      if (i.damage > 0.4 || i.force > 3) this.sound.crash(i.force, i.ground)
+      if (i.damage > 0.6) {
+        this.hud.hit()
+        if (i.damage > 4) navigator.vibrate?.(Math.min(200, i.damage * 8))
+      }
+    }
+  }
+
+  private async showCar() {
+    await this.loading
+    await this.putCar()
+  }
+
+  /** Swaps the forest behind the menu. Keeps going until it shows the route that is chosen now. */
+  private showRoute(): Promise<void> {
+    this.loading ??= (async () => {
+      while (this.loaded !== this.menu.route) {
+        const cfg = this.menu.route
+        this.veil.classList.add('on')
+        await Promise.all([wait(300), worldFor(cfg)])
+        if (cfg !== this.menu.route) continue
+        await this.loadRoute(cfg)
+      }
+      this.veil.classList.remove('on')
+    })().finally(() => (this.loading = null))
+    return this.loading
+  }
+
+  // ------------------------------------------------------------------- screens
+
+  private toMenu() {
+    this.mode = 'menu'
+    this.race = null
+    this.input.enabled = false
+    this.hud.hide()
+    this.stage.post.fade = 0
+    this.stage.rig.showroom = true
+    this.sound.setQuiet(true)
+    this.freshCar()
+    this.stage.showCar()
+    this.menu.show()
+  }
+
+  private freshCar() {
+    const { stage } = this
+    stage.car!.damage = 0
+    stage.carView!.repair()
+    stage.carView!.dirt = 0.1
+    stage.props!.setNext(-1, stage.world!.controls.length)
+  }
+
+  private async drive() {
+    if (this.mode === 'loading') return
+    this.sound.unlock()
+    this.sound.click()
+    this.mode = 'loading'
+    this.menu.hide()
+    this.keep()
+    await this.showRoute()
+    const map = await mapFor(this.menu.route)
+    this.begin(map)
+  }
+
+  private begin(map: Awaited<ReturnType<typeof mapFor>>) {
+    const { stage, sound, hud, save } = this
+    const cfg = this.loaded!
+    const { start } = stage.world!
+    this.freshCar()
+    stage.rig.showroom = false
+    stage.placeCar(start.x, start.y + 0.1, start.z, start.heading)
+    stage.post.fade = 0
+    stage.carView!.lights = cfg.sky.night > 0
+    const { props } = stage
+    this.race = new Race(stage.world!, stage.car!, {
+      count: (n) => {
+        hud.count(n)
+        sound.count(n)
+      },
+      control: (i, t) => {
+        props!.touch(i + 1, stage.time)
+        props!.setNext(i + 1, this.race!.total)
+        hud.control(i, t)
+        hud.endLesson()
+        sound.control()
+      },
+      missed: (i) => {
+        hud.say(i === this.race!.total - 1 ? 'You missed the finish' : `You missed control ${i + 1}`, 'Turn around and drive between the flags.', 3.5, 'slow')
+        sound.warn()
+      },
+      wrecked: () => {
+        hud.say('Wrecked', this.race!.next === 0 ? 'Back to the start with a repaired car.' : `Back to control ${this.race!.next} with a repaired car.`, 2.7, 'slow')
+        sound.warn()
+      },
+      moved: (why) => {
+        stage.remember()
+        stage.remember()
+        const p = stage.car!.body.rotation()
+        stage.rig.snap(headingOf(2 * (p.x * p.z + p.w * p.y), 1 - 2 * (p.x * p.x + p.y * p.y)))
+        stage.effects!.lift()
+        if (why === 'wreck') stage.carView!.repair()
+        else hud.say(`+${RESET_PENALTY} seconds`, why === 'water' ? 'That was too deep. Back on the trail.' : 'Back on the trail.', 2)
+      },
+      finished: (r) => void this.finish(r),
+    })
+    props!.setNext(0, this.race.total)
+    hud.start(map, save.best[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
+    save.taught = true
+    this.keep()
+    this.input.enabled = true
+    sound.setQuiet(false)
+    sound.run()
+    this.mode = 'race'
+    this.owed = 0
+    this.pilot?.reset(0)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  }
+
+  private async finish(r: Result) {
+    const cfg = this.loaded!
+    const before = this.save.best[cfg.id] ?? null
+    if (!before || r.time < before.time) this.save.best[cfg.id] = { time: r.time, splits: r.splits, vehicle: this.menu.vehicle.id }
+    this.keep()
+    this.stage.props!.touch(0, this.stage.time)
+    this.sound.finish(r.medal !== null)
+    this.hud.say('Finish!', '', 1.6, 'quick')
+    this.mode = 'results'
+    await wait(1700)
+    if (this.mode !== 'results') return
+    this.hud.hide()
+    this.stage.rig.showroom = true
+    const wide = innerWidth > innerHeight
+    Object.assign(this.stage.rig, { shiftX: wide ? -0.42 : 0, shiftY: 0, room: wide ? 0.56 : 0.95, side: 0.75 })
+    this.show(showResult(cfg, r, before, { again: () => this.again(), menu: () => this.toMenu() }), true)
+  }
+
+  private again() {
+    this.dialog = null
+    this.mode = 'loading'
+    void mapFor(this.loaded!).then((m) => this.begin(m))
+  }
+
+  private pause() {
+    if (this.mode !== 'race' || this.dialog) return
+    this.input.enabled = false
+    this.sound.setQuiet(true)
+    this.show(
+      showPause(this.save, {
+        ...this.settings,
+        resume: () => {
+          this.dialog = null
+          this.input.enabled = true
+          this.sound.setQuiet(false)
+        },
+        restart: () => this.again(),
+        menu: () => {
+          this.dialog = null
+          this.toMenu()
+        },
+      }),
+    )
+  }
+
+  private show(d: HTMLDialogElement, fromResult = false) {
+    this.dialog = d
+    if (fromResult) d.addEventListener('close', () => (this.dialog = null))
+  }
+
+  private readonly settings: SettingsEvents = {
+    quality: (q) => {
+      this.save.quality = q
+      this.keep()
+      this.stage.setQuality(q)
+    },
+    volume: (v) => {
+      this.save.volume = v
+      this.keep()
+      this.sound.setVolume(v)
+      this.sound.click()
+    },
+    view: (v) => {
+      this.save.view = this.stage.rig.view = v
+      this.keep()
+    },
+  }
+
+  private keep() {
+    storeSave(this.save)
+  }
+
+  private act(a: Action): boolean {
+    if (this.dialog) return false
+    if (this.mode === 'menu') {
+      if (a !== 'pause' || !this.input.usesPad) return false
+      void this.drive()
+      return true
+    }
+    if (this.mode !== 'race') return false
+    if (a === 'pause') this.pause()
+    else if (a === 'reset') this.race!.reset()
+    else if (a === 'horn') this.sound.honk()
+    else if (a === 'lights') {
+      this.stage.carView!.lights = !this.stage.carView!.lights
+      this.sound.click()
+    } else if (a === 'camera') {
+      const v = VIEWS[(VIEWS.indexOf(this.stage.rig.view) + 1) % VIEWS.length]
+      this.settings.view(v)
+      this.hud.say(`${VIEW_NAMES[v]} camera`, '', 1)
+    }
+    return true
+  }
+
+  // ---------------------------------------------------------------------- loop
+
+  /** Moves the game forward by `dt` seconds, in fixed physics steps. */
+  advance(dt: number) {
+    const { stage, race } = this
+    const { car } = stage
+    if (!car) return
+    this.owed += dt
+    while (this.owed >= STEP) {
+      this.owed -= STEP
+      const input = this.pilot && this.mode === 'race' ? this.pilot.drive(car) : this.input.controls
+      car.step(race ? race.steerable(input) : { drive: 0, steer: 0, handbrake: true })
+      race?.step(STEP, input)
+      stage.remember()
+    }
+  }
+
+  private loop(now: number) {
+    requestAnimationFrame((t) => this.loop(t))
+    const dt = clamp((now - this.last) / 1000, 0, 0.1)
+    this.last = now
+    const { stage, race } = this
+    if (!stage.car || !stage.world || this.veil.classList.contains('on')) return
+    this.input.poll(dt)
+    const paused = this.mode === 'race' && this.dialog !== null
+    if (!paused) this.advance(dt)
+
+    const { rig } = stage
+    if (rig.showroom && this.mode === 'menu') this.frameMenu()
+    const fade = paused ? 0.7 : race?.phase === 'wrecked' ? 1 : 0
+    stage.post.fade += (fade - stage.post.fade) * Math.min(1, dt * 7)
+    if (race && !paused) this.weather(dt)
+    stage.frame(paused ? 0 : dt, this.owed / STEP, this.input.lookBack && this.mode === 'race')
+
+    const p = stage.car.body.translation()
+    const river = Math.max(0, Math.abs(p.z - stage.world.river.z(p.x)) - stage.world.river.halfWidth(p.x))
+    this.sound.update(this.mode === 'menu' || paused ? null : stage.car, dt, river, 1)
+    if (this.mode !== 'race' || paused) this.sound.idle(dt)
+    else this.sound.run()
+    if (race && !this.hud.root.hidden) {
+      const q = stage.car.body.rotation()
+      this.hud.update(race, headingOf(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)))
+    }
+  }
+
+  /** Mud collects while you drive, and the river washes it off. */
+  private weather(dt: number) {
+    const { car, carView, world } = this.stage
+    const speed = Math.min(20, Math.abs(car!.speed))
+    const wet = car!.wheels.some((w) => w.surface === 'water')
+    const change = wet ? -speed * 0.05 : speed * (0.0004 + world!.cfg.wetness * 0.0011)
+    carView!.dirt = clamp(carView!.dirt + change * dt, 0.08, 0.95)
+  }
+
+  /** Keeps the car in the free space beside the map and above its card. */
+  private frameMenu() {
+    const { rig } = this.stage
+    const sheet = this.menu.root.querySelector('.sheet')!.getBoundingClientRect()
+    const card = this.menu.root.querySelector('.garage')!.getBoundingClientRect()
+    if (innerWidth <= innerHeight) {
+      rig.shiftX = 0
+      rig.shiftY = 0.62
+      rig.room = 0.95
+      return
+    }
+    const middle = (sheet.right + innerWidth) / 2
+    rig.shiftX = (middle / innerWidth) * 2 - 1
+    rig.shiftY = 1 - ((card.top * 0.62) / innerHeight) * 2
+    rig.room = (innerWidth - sheet.right) / innerWidth
+  }
+
+  /** Vehicle by id, for the test tools. */
+  static vehicles = VEHICLES
+}

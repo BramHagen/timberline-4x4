@@ -1,0 +1,218 @@
+import { clamp } from '../core/math'
+import { clockText, gapText, type Race } from '../game/race'
+import type { Best } from '../game/save'
+import type { Input } from '../input/input'
+import { h, icon, setText } from './dom'
+import { MAP, type RouteMap } from './map'
+
+const SVG = 'http://www.w3.org/2000/svg'
+
+/** Everything on screen while driving. */
+export class Hud {
+  readonly root: HTMLElement
+  private readonly time = h('b')
+  private readonly target = h('span')
+  private readonly dial = h('div.dial')
+  private readonly arrow = document.createElementNS(SVG, 'svg')
+  private readonly goal = h('b')
+  private readonly distance = h('span')
+  private readonly speed = h('b')
+  private readonly gear = h('span')
+  private readonly hurt = h('b')
+  private readonly bar = h('i')
+  private readonly dash: HTMLElement
+  private readonly counter = h('div.count', { 'aria-live': 'assertive' })
+  private readonly message = h('div.say.off', { role: 'status' })
+  private readonly lesson: HTMLElement
+  private readonly mini = h<HTMLCanvasElement>('canvas')
+  private map: RouteMap | null = null
+  private course: Path2D | null = null
+  private best: Best | null = null
+  private quietAt = 0
+  private hinting = false
+  private skip = 0
+
+  constructor(
+    private readonly input: Input,
+    on: { pause(): void; reset(): void },
+  ) {
+    this.arrow.setAttribute('viewBox', '0 0 24 24')
+    this.arrow.setAttribute('aria-hidden', 'true')
+    this.arrow.innerHTML = '<path d="M12 1l8.5 20L12 16.5 3.5 21z"/>'
+    this.dial.append(this.arrow)
+    this.dash = h('div.card.dash', null, h('div.speed', null, this.speed, this.gear), h('div.hurt', null, h('span', null, 'Damage'), this.hurt), h('div.bar', null, this.bar))
+    this.lesson = h(
+      'div.card.lesson', null,
+      ...([[['W', 'S'], 'gas and brake'], [['A', 'D'], 'steer'], [['Space'], 'handbrake'], [['R'], 'back on the trail'], [['C'], 'camera']] as [string[], string][]).map(([keys, what]) =>
+        h('span', null, ...keys.map((k) => h('kbd', null, k)), ` ${what}`),
+      ),
+    )
+    const hold = (cls: string, key: keyof Input['touch'], label: string, content: Node | string) => {
+      const b = h(`button.${cls}`, { 'aria-label': label }, content)
+      const set = (v: boolean) => (e: Event) => {
+        e.preventDefault()
+        this.input.touch[key] = v
+        b.classList.toggle('down', v)
+      }
+      b.addEventListener('pointerdown', (e) => {
+        b.setPointerCapture(e.pointerId)
+        set(true)(e)
+      })
+      for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(name, set(false))
+      b.addEventListener('contextmenu', (e) => e.preventDefault())
+      return b
+    }
+    this.root = h(
+      'div.hud', { hidden: true },
+      h('div.card.clock', null, this.time, this.target),
+      h('div.card.goal', null, this.dial, h('div', null, this.goal, this.distance)),
+      h('div.card.mini', { role: 'img', 'aria-label': 'Map around the car' }, this.mini),
+      this.dash,
+      this.counter,
+      this.message,
+      this.lesson,
+      h('div.corner', null, h('button', { 'aria-label': 'Back on the trail', title: 'Back on the trail (R)', onclick: on.reset }, icon('reset')), h('button', { 'aria-label': 'Pause', title: 'Pause (Esc)', onclick: on.pause }, icon('pause'))),
+      h(
+        'div.pads', null,
+        h('div', null, hold('left', 'left', 'Steer left', icon('left')), hold('right', 'right', 'Steer right', icon('right'))),
+        h('div', null, hold('stop', 'brake', 'Brake and reverse', 'Brake'), hold('gas', 'gas', 'Gas', 'Gas')),
+      ),
+    )
+  }
+
+  start(map: RouteMap, best: Best | null, dusk: boolean, teach: boolean) {
+    this.map = map
+    this.best = best
+    this.root.classList.toggle('dusk', dusk)
+    this.lesson.hidden = !teach
+    this.message.classList.add('off')
+    this.quietAt = 0
+    this.hinting = false
+    this.root.hidden = false
+    this.counter.textContent = ''
+    const { trail } = map.world
+    const p = new Path2D()
+    for (let i = 0; i <= trail.n; i += 3) p.lineTo(map.x(trail.x[i % trail.n]), map.y(trail.z[i % trail.n]))
+    p.closePath()
+    this.course = p
+  }
+
+  hide() {
+    this.root.hidden = true
+    Object.assign(this.input.touch, { left: false, right: false, gas: false, brake: false })
+  }
+
+  endLesson() {
+    this.lesson.hidden = true
+  }
+
+  count(n: number) {
+    this.counter.classList.remove('pop')
+    void this.counter.offsetWidth
+    this.counter.textContent = n > 0 ? String(n) : 'Go!'
+    this.counter.classList.add('pop')
+  }
+
+  say(title: string, more = '', seconds = 2.2, tone: '' | 'quick' | 'slow' = '') {
+    this.message.className = `say ${tone}`
+    this.message.replaceChildren(h('b', null, title), ...(more ? [h('span', null, more)] : []))
+    this.quietAt = performance.now() + seconds * 1000
+    this.hinting = false
+  }
+
+  /** A control was reached: shows the time, and how that compares with your best run. */
+  control(index: number, time: number) {
+    const gap = this.best ? time - this.best.splits[index] : null
+    if (gap === null) this.say(`Control ${index + 1}`, clockText(time), 1.8)
+    else this.say(gapText(gap), `Control ${index + 1}, compared with your best`, 2, gap <= 0 ? 'quick' : 'slow')
+  }
+
+  hit() {
+    this.dash.classList.remove('hit')
+    void this.dash.offsetWidth
+    this.dash.classList.add('hit')
+  }
+
+  update(race: Race, heading: number) {
+    const { car, world } = race
+    this.root.classList.toggle('touch', this.input.usesTouch)
+    setText(this.time, clockText(race.time))
+    const goals = world.cfg.medals
+    const k = goals.findIndex((m) => race.time <= m)
+    setText(this.target, k < 0 ? 'No medal left' : `${['Gold', 'Silver', 'Bronze'][k]} until ${clockText(goals[k], 0)}`)
+
+    const p = car.body.translation()
+    const c = world.controls[race.next]
+    const home = race.next === race.total - 1
+    const away = Math.hypot(c.x - p.x, c.z - p.z)
+    const turn = Math.atan2(c.x - p.x, c.z - p.z) - heading
+    this.arrow.style.transform = `rotate(${(-turn * 180) / Math.PI}deg)`
+    this.dial.classList.toggle('home', home)
+    setText(this.goal, home ? 'Finish' : `Control ${race.next + 1} of ${race.total - 1}`)
+    setText(this.distance, `${away < 100 ? Math.round(away) : Math.round(away / 10) * 10} m`)
+
+    setText(this.speed, String(Math.round(Math.abs(car.speed) * 3.6)))
+    setText(this.gear, car.speed < -0.8 ? 'km/h, reverse' : `km/h, gear ${car.gear}`)
+    setText(this.hurt, `${Math.min(100, Math.round(car.damage))}%`)
+    this.bar.style.transform = `scaleX(${clamp(car.damage / 100, 0, 1)})`
+    this.dash.classList.toggle('bad', car.damage >= 60)
+
+    const now = performance.now()
+    if (race.hint && !this.hinting && now > this.quietAt) {
+      const how = this.input.usesTouch ? 'Use the round arrow at the top' : this.input.usesPad ? 'Press Y' : 'Press R'
+      this.say(race.hint === 'flipped' ? 'Upside down?' : 'Stuck?', `${how} to get back on the trail. That adds 5 seconds.`, 60)
+      this.hinting = true
+    } else if ((this.hinting && !race.hint) || (this.quietAt && now > this.quietAt)) {
+      this.message.classList.add('off')
+      this.quietAt = 0
+      this.hinting = false
+    }
+    if (this.skip++ % 2 === 0) this.drawMini(race, heading, p.x, p.z)
+  }
+
+  /** The same printed map, turned so that up is where you are going. */
+  private drawMini(race: Race, heading: number, wx: number, wz: number) {
+    const { map, mini } = this
+    if (!map || !this.course) return
+    const size = Math.round(mini.clientWidth * Math.min(2, devicePixelRatio))
+    if (!size) return
+    if (mini.width !== size) mini.width = mini.height = size
+    const g = mini.getContext('2d')!
+    const metres = 210
+    const zoom = size / (metres * map.scale)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.fillStyle = MAP.forest
+    g.fillRect(0, 0, size, size)
+    g.translate(size / 2, size * 0.66)
+    g.rotate(heading)
+    g.scale(zoom, zoom)
+    g.translate(-map.x(wx), -map.y(wz))
+    g.drawImage(map.base, 0, 0)
+    const px = size / 230 / zoom
+    g.strokeStyle = g.fillStyle = MAP.course
+    g.lineWidth = 4.5 * px
+    g.stroke(this.course)
+    race.world.controls.forEach((c, i) => {
+      if (i < race.next) return
+      g.beginPath()
+      g.arc(map.x(c.x), map.y(c.z), 11 * px, 0, 7)
+      g.lineWidth = 3.5 * px
+      if (i === race.next) {
+        g.fillStyle = '#ffffff'
+        g.fill()
+        g.lineWidth = 6 * px
+      }
+      g.stroke()
+    })
+    g.setTransform(1, 0, 0, 1, size / 2, size * 0.66)
+    const u = size / 230
+    g.beginPath()
+    for (const [x, y] of [[0, -15], [10, 11], [0, 5], [-10, 11]]) g.lineTo(x * u, y * u)
+    g.closePath()
+    g.fillStyle = MAP.ink
+    g.strokeStyle = '#fff'
+    g.lineWidth = 3 * u
+    g.stroke()
+    g.fill()
+  }
+}

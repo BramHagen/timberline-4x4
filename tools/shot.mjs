@@ -8,8 +8,14 @@ const page = await browser.newPage({ viewport: { width: w, height: h } })
 page.on('console', (m) => ['error', 'warning', 'log'].includes(m.type()) && console.log(`[${m.type()}]`, m.text().slice(0, 1500)))
 page.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 1500)))
 try {
+  await page.addInitScript(([route, vehicle]) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, vehicle, quality: new URLSearchParams(location.search).get('q') ?? 'medium', taught: true })), [process.env.ROUTE ?? 'morning-loop', process.env.CAR ?? 'warden'])
   await page.goto(url)
   await page.waitForFunction(() => window.ready, null, { timeout: 50000 })
+  if (!process.env.MENU) {
+    await page.evaluate(() => document.querySelector('.go').click())
+    await page.waitForFunction(() => app.race?.phase === 'driving', null, { timeout: 15000 })
+    await page.evaluate(() => void autopilot(0.8))
+  }
   for (const s of skips.length ? skips : ['1']) {
     await page.evaluate((n) => window.skip(n), Number(s))
     if (process.env.EVAL) await page.evaluate(process.env.EVAL)

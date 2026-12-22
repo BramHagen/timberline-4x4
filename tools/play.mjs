@@ -1,0 +1,65 @@
+// Plays the whole game in real Chrome with the autopilot, and takes a picture of every screen.
+// usage: SIZE=1536x960 node tools/play.mjs <base url> <out prefix> [route id] [vehicle id]
+import { chromium } from 'playwright-core'
+const [base, out, route = 'morning-loop', vehicle = 'warden'] = process.argv.slice(2)
+const [width, height] = (process.env.SIZE ?? '1536x960').split('x').map(Number)
+const touch = !!process.env.TOUCH
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
+const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 })
+await context.addInitScript(([r, v]) => { if (!localStorage.length) localStorage.setItem('timberline-4x4', JSON.stringify({ route: r, vehicle: v })) }, [route, vehicle])
+const page = await context.newPage()
+page.setDefaultTimeout(6000)
+const problems = []
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`[${m.type()}] ${m.text().slice(0, 900)}`))
+page.on('pageerror', (e) => problems.push(`[pageerror] ${e.stack?.slice(0, 900)}`))
+page.on('requestfailed', (r) => problems.push(`[failed] ${r.url()}`))
+page.on('response', (r) => r.status() >= 400 && problems.push(`[${r.status()}] ${r.url()}`))
+const shot = (name) => page.screenshot({ path: `${out}-${name}.jpg`, type: 'jpeg', quality: 88 })
+const say = (o) => console.log(JSON.stringify(o))
+try {
+  const t = Date.now()
+  await page.goto(`${base}?dev`)
+  await page.waitForTimeout(500)
+  await shot('boot')
+  await page.waitForFunction(() => window.ready, null, { timeout: 45000 })
+  say({ loaded: Date.now() - t })
+  await page.waitForTimeout(2300)
+  await shot('menu')
+  await page.click('.go')
+  await page.waitForFunction(() => app.race?.phase === 'countdown', null, { timeout: 20000 })
+  await page.waitForTimeout(1400)
+  await shot('count')
+  await page.waitForFunction(() => app.race.phase === 'driving', null, { timeout: 8000 })
+  await page.evaluate(() => { autopilot(0.8); skip(20) })
+  await page.waitForTimeout(700)
+  await shot('drive')
+  // A real crash: steer into the trees at speed.
+  if (process.env.CRASH) {
+    await page.evaluate(() => { const p = app.pilot; app.pilot = { drive: () => ({ drive: 1, steer: 1, handbrake: false }), reset() {} }; window.old = p })
+    await page.waitForFunction(() => stage.car.damage > 8 || app.race.phase === 'wrecked', null, { timeout: 12000 }).catch(() => {})
+    await page.waitForTimeout(250)
+    await shot('crash')
+    say({ damage: await page.evaluate(() => stage.car.damage) })
+    await page.evaluate(() => { app.race.reset(); app.pilot = window.old })
+    await page.waitForTimeout(400)
+    await shot('reset')
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(700)
+  await shot('pause')
+  await page.click('dialog .main')
+  const end = await page.evaluate(() => { for (let i = 0; i < 700 && app.race.phase !== 'finished'; i++) skip(0.5); return { phase: app.race.phase, time: app.race.time, splits: app.race.splits.length, damage: stage.car.damage } })
+  say(end)
+  await page.waitForTimeout(3600)
+  await shot('result')
+  say({ saved: await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('timberline-4x4')).best)) })
+  await page.click('dialog .button:not(.main)')
+  await page.waitForTimeout(1500)
+  await shot('menu2')
+} catch (e) {
+  console.log('STOPPED', e.message.slice(0, 600))
+  await shot('stopped')
+} finally {
+  console.log([...new Set(problems)].join('\n') || 'no errors or warnings')
+  await browser.close()
+}

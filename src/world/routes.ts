@@ -84,7 +84,7 @@ export const ROUTES: RouteConfig[] = [
       night: 0,
       minElevation: 24,
     },
-    medals: [150, 200, 280],
+    medals: [142, 185, 270],
   },
   {
     id: 'ridge-run',
@@ -119,7 +119,7 @@ export const ROUTES: RouteConfig[] = [
       night: 0,
       minElevation: 38,
     },
-    medals: [185, 245, 340],
+    medals: [178, 235, 330],
   },
   {
     id: 'last-light',
@@ -154,6 +154,6 @@ export const ROUTES: RouteConfig[] = [
       night: 1,
       minElevation: 17,
     },
-    medals: [200, 265, 370],
+    medals: [190, 255, 360],
   },
 ]

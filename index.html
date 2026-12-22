@@ -2,12 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Timberline 4x4</title>
-    <style>html,body{margin:0;height:100%;background:#1b211a;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+    <meta name="description" content="Drive a 4x4 through the forest from checkpoint to checkpoint, without wrecking it. Runs in your browser." />
+    <meta name="theme-color" content="#23261f" />
+    <meta property="og:title" content="Timberline 4x4" />
+    <meta property="og:description" content="Drive a 4x4 through the forest from checkpoint to checkpoint, without wrecking it." />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   </head>
   <body>
-    <canvas id="view"></canvas>
+    <canvas id="view" aria-label="The forest and your car"></canvas>
+    <div id="veil"></div>
+    <div id="ui"></div>
+    <div id="boot" role="status">
+      <h1>Timberline 4x4</h1>
+      <svg viewBox="0 0 520 90" aria-hidden="true">
+        <path class="ghost" d="M52 50 C100 10 130 80 180 48" pathLength="1" /><path class="ghost" d="M220 40 C262 14 290 78 330 52" pathLength="1" /><path class="ghost" d="M370 44 C400 22 420 66 450 46" pathLength="1" />
+        <path class="leg" d="M52 50 C100 10 130 80 180 48" pathLength="1" /><path class="leg" d="M220 40 C262 14 290 78 330 52" pathLength="1" /><path class="leg" d="M370 44 C400 22 420 66 450 46" pathLength="1" />
+        <path d="M46 48 L18 32 L18 64 Z" /><circle cx="200" cy="44" r="18" /><circle cx="350" cy="48" r="18" /><circle cx="478" cy="46" r="18" /><circle cx="478" cy="46" r="24" />
+      </svg>
+      <p id="boot-text">Loading the forest</p>
+    </div>
+    <noscript>Timberline 4x4 needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -7,12 +7,18 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const page = await browser.newPage({ viewport: { width, height } })
 page.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 800)))
 try {
+  await page.addInitScript(([route, vehicle]) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, vehicle, quality: new URLSearchParams(location.search).get('q') ?? 'medium', taught: true })), [process.env.ROUTE ?? 'morning-loop', process.env.CAR ?? 'warden'])
   await page.goto(url)
   await page.waitForFunction(() => window.ready, null, { timeout: 50000 })
+  if (!process.env.MENU) {
+    await page.evaluate(() => document.querySelector('.go').click())
+    await page.waitForFunction(() => app.race?.phase === 'driving', null, { timeout: 15000 })
+    await page.evaluate(() => void autopilot(0.8))
+  }
   await page.evaluate((n) => window.skip(n), Number(skip))
   console.log(JSON.stringify(await page.evaluate(async () => {
     const s = stage, gl = s.renderer.getContext(), px = new Uint8Array(4)
-    window.paused = true
+    app.loop = () => {}
     s.adapt = () => {}
     const run = (n) => {
       const t = performance.now()

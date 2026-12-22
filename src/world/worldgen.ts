@@ -105,6 +105,13 @@ export class River {
   }
 }
 
+/** Objects lose their methods on the way from another thread. This gives them back. */
+export const revive = (w: World): World => {
+  Object.setPrototypeOf(w.river, River.prototype)
+  Object.setPrototypeOf((w.river as unknown as { noise: Noise2 }).noise, Noise2.prototype)
+  return w
+}
+
 export const idx = (ix: number, iz: number) => iz * N + ix
 
 /** Ground height, on the same triangles as the mesh and the physics collider. */

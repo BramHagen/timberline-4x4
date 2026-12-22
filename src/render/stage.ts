@@ -3,7 +3,9 @@ import type { VehicleSpec } from '../game/vehicles'
 import { PhysicsWorld } from '../physics/physics'
 import { Vehicle } from '../physics/vehicle'
 import type { RouteConfig } from '../world/routes'
-import { generateWorld, type World } from '../world/worldgen'
+import { wrapAngle } from '../core/math'
+import { F, STRIDE, type World } from '../world/worldgen'
+import { worldFor } from '../world/worlds'
 import { loadSky, type Assets } from './assets'
 import { installAtmosphere, shared, Sky } from './atmosphere'
 import { CameraRig } from './cameraRig'
@@ -52,6 +54,7 @@ export class Stage {
   private frames = 0
   private spent = 0
   private ceiling = 2
+  private spot: { s: number; side: number } | null = null
   private calm = 0
 
   constructor(canvas: HTMLCanvasElement, quality: QualityName) {
@@ -67,13 +70,11 @@ export class Stage {
 
   /** Builds a route from scratch. `tick` gets a value from 0 to 1. */
   async loadRoute(cfg: RouteConfig, font: string, tick: (p: number) => void) {
+    const [picture, world] = await Promise.all([loadSky(cfg.sky.id), worldFor(cfg)])
     this.clearRoute()
-    const picture = await loadSky(cfg.sky.id)
     this.sky.apply(this.renderer, cfg.sky, picture)
     this.post.exposure = cfg.sky.exposure
-    tick(0.1)
-    await breathe()
-    const world = (this.world = generateWorld(cfg))
+    this.world = world
     tick(0.35)
     await breathe()
     this.phys = new PhysicsWorld(world)
@@ -130,6 +131,7 @@ export class Stage {
     if (this.carView) this.scene.remove(this.carView.group)
     for (const t of [this.ground?.height, this.ground?.light, this.ground?.trail]) t?.dispose()
     this.phys?.free()
+    this.spot = null
     this.props = this.effects = this.carView = this.car = this.phys = this.world = null
   }
 
@@ -155,7 +157,48 @@ export class Stage {
     this.carView = view
     this.scene.add(view.group)
     shared.uCarSize.value.set(spec.body.halfWidth, (spec.body.front - spec.body.rear) / 2, 0, 0)
-    this.placeCar(this.world.start.x, this.world.start.y + 0.1, this.world.start.z, this.world.start.heading)
+    this.showCar()
+  }
+
+  /** A sunny, open place on the trail to show the car, and the side to look at it from. */
+  private findSpot() {
+    const { trail, trees, controls, bridge, ford } = this.world!
+    const sun = shared.uSunDir.value
+    const azimuth = Math.atan2(sun.x, sun.z)
+    let best = -Infinity
+    let spot = { s: 0, side: 0.75 }
+    for (let s = 0; s < trail.n; s += 6) {
+      const x = trail.x[s]
+      const z = trail.z[s]
+      if ([...controls, bridge, ford].some((c) => Math.hypot(c.x - x, c.z - z) < 34)) continue
+      const heading = Math.atan2(trail.tx[s], trail.tz[s])
+      const rel = wrapAngle(azimuth - heading)
+      const side = rel < 0 ? -0.75 : 0.75
+      let score = -Math.abs(Math.abs(rel) - 1.1) * 1.2 - Math.abs(trail.y[(s + 4) % trail.n] - trail.y[s]) * 0.5
+      for (const [a, r] of [[0, 0], [0, 2], [Math.PI, 2], [side, 3], [side * 2, 2.5]]) score += this.ground!.canopy(x + Math.sin(heading + a) * r, z + Math.cos(heading + a) * r).sun * 0.8
+      if (score < best) continue
+      // Nothing may stand between the camera and the car.
+      const cx = x + Math.sin(heading + side) * 6
+      const cz = z + Math.cos(heading + side) * 6
+      for (let i = 0; i < trees.length; i += STRIDE) {
+        const d = Math.hypot(trees[i + F.x] - cx, trees[i + F.z] - cz)
+        if (d < 5.5) score -= (5.5 - d) * 0.5
+      }
+      if (score > best) {
+        best = score
+        spot = { s, side }
+      }
+    }
+    return spot
+  }
+
+  /** Parks the car where it looks good, for the menu. */
+  showCar() {
+    const { trail } = this.world!
+    this.spot ??= this.findSpot()
+    const { s, side } = this.spot
+    this.rig.side = side
+    this.placeCar(trail.x[s], trail.y[s] + 0.1, trail.z[s], Math.atan2(trail.tx[s], trail.tz[s]))
   }
 
   placeCar(x: number, y: number, z: number, heading: number) {

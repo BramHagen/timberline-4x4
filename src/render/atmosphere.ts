@@ -83,7 +83,7 @@ export const installAtmosphere = () => {
     float amount = 1.0 - exp(-(far * min(1.0, 0.35 + len * 0.004) + low));
     float s = max(dot(dir, uSunDir), 0.0);
     float glow = pow(s, 5.0) * 0.6 + pow(s, 28.0) * 0.7;
-    return vec4(mix(uFogColor, uFogSun, min(glow, 1.0)) * (1.0 + glow * 0.9), amount);
+    return vec4(mix(uFogColor, uFogSun, min(glow, 1.0) * 0.8) * (1.0 + glow * 0.35), amount);
   }
 #endif`
   C.fog_fragment = /* glsl */ `
