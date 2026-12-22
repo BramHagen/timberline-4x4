@@ -449,7 +449,8 @@ const scatter = (
       const wet = smoothstep(70, 8, beyond) * 0.35
       const pick = rng()
       let kind: number
-      if (pick < cfg.broadleaf * (0.4 + region * 1.2) + wet) kind = TREE.broadleaf
+      // In winter there are only evergreens: a bare broadleaf tree would need its own model.
+      if (cfg.weather !== 'snow' && pick < cfg.broadleaf * (0.4 + region * 1.2) + wet) kind = TREE.broadleaf
       else if (region > 0.56 ? rng() < 0.72 : rng() < 0.16) kind = TREE.pine
       else kind = rng() < 0.62 ? TREE.fir : TREE.firSlim
       const young = rng() < 0.2
@@ -516,6 +517,8 @@ const scatter = (
     const kind = patch > 0.02 ? PLANT.fern : rng() < 0.62 ? PLANT.shrub : PLANT.sapling
     if (rng() > 0.35 + patch * 0.9 + smoothstep(half + 6, half, dt) * 0.35) continue
     if (slopeAt(x, z) > 0.9) continue
+    // Snow buries the ferns and most of the shrubs.
+    if (cfg.weather === 'snow' && (kind === PLANT.fern || (kind === PLANT.shrub && rng() < cfg.snow * 0.8))) continue
     push(plants, x, z, 0.03, 0.65 + rng() * 0.75, kind, 0)
   }
 

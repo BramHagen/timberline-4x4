@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { HALF, WATER_LEVEL, type World } from '../world/worldgen'
-import { define, patch } from './atmosphere'
+import { define, patch, RINGS } from './atmosphere'
 import type { GroundData } from './groundData'
 
 /** The river and the lake: see-through at the edge, dark in the middle, with moving ripples. */
@@ -38,6 +38,7 @@ export class Water {
           '#include <common>',
           /* glsl */ `#include <common>
 uniform sampler2D uHeightMap;
+${RINGS}
 vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0; }
 float gn(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -59,6 +60,7 @@ float far = smoothstep(8.0, 90.0, length(vViewPosition));
 float r0 = ripples(vWorld.xz, uTime, far);
 vec2 slope = vec2(ripples(vWorld.xz + vec2(e, 0.0), uTime, far) - r0, ripples(vWorld.xz + vec2(0.0, e), uTime, far) - r0) / e;
 float calm = mix(0.075, 0.05, far);
+if (uRain > 0.0) slope += (rings(vWorld.xz * 2.6, uTime) + rings(vWorld.xz * 3.7 + 9.0, uTime + 0.4)) * 5.0 * uRain * (1.0 - smoothstep(6.0, 30.0, length(vViewPosition)));
 float foam = smoothstep(0.10, 0.0, depth + r0 * 0.09) * smoothstep(0.2, 0.55, gn(vWorld.xz * 5.0 - vec2(uTime * 1.2, 0.0)) + 0.5);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.47, 0.44), foam * 0.6);
 diffuseColor.a = clamp(1.0 - exp(-max(depth, 0.0) * 2.6) + foam * 0.35, 0.0, 0.97) * smoothstep(-0.03, 0.06, depth);`,

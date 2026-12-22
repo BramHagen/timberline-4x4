@@ -116,6 +116,7 @@ uniform sampler2D uGroundMap;
 uniform float uHalfWidth;
 uniform float uTime;
 uniform float uWind;
+uniform float uSnow;
 uniform vec4 uCar;
 uniform vec4 uCarSize;
 varying vec3 vTuft;
@@ -134,6 +135,7 @@ float dist = trail.g * 16.0;
 float beside = smoothstep(uHalfWidth - 0.35, uHalfWidth + 0.5, dist);
 float verge = 1.0 - smoothstep(uHalfWidth + 0.8, uHalfWidth + 5.0, dist);
 float lush = clamp(0.42 + verge * 0.6 + (light.b - 0.45) * 1.0 + patches(xz) * 0.38, 0.0, 1.0);
+lush *= 1.0 - uSnow * 0.62;
 float grows = step(iSeed.z, lush) * beside * (1.0 - smoothstep(0.35, 0.7, trail.b));
 float away = distance(xz, cameraPosition.xz);
 grows *= 1.0 - smoothstep(${(q.grassRadius * 0.72).toFixed(1)}, ${(q.grassRadius * 0.98).toFixed(1)}, away);
@@ -147,7 +149,7 @@ transformed.xz += vec2(0.09, 0.04) * position.y * big * 2.0 * (gust + 0.35 * sin
 vec2 c = xz - uCar.xy;
 vec2 inCar = abs(vec2(c.x * uCar.w - c.y * uCar.z, c.x * uCar.z + c.y * uCar.w)) - uCarSize.xy;
 transformed.y *= mix(0.22, 1.0, smoothstep(-0.15, 0.35, max(inCar.x, inCar.y)));
-transformed += vec3(xz.x, texture2D(uHeightMap, mapUv).r - 0.02, xz.y);
+transformed += vec3(xz.x, texture2D(uHeightMap, mapUv).r - 0.02 - uSnow * 0.09 * step(0.001, grows), xz.y);
 vTuft = vec3(iSeed.y, tall, patches(xz * 0.7 + 30.0));`,
       )
     shader.fragmentShader = shader.fragmentShader
@@ -160,7 +162,10 @@ vec3 tone = mix(vec3(0.72, 0.92, 0.52), vec3(1.22, 1.15, 0.72), vTuft.x);
 tone = mix(tone, vec3(1.5, 1.12, 0.55), clamp(uAutumn * (0.5 + vTuft.z * 0.6) + vTuft.y * 0.15, 0.0, 0.85));
 // The short grass is photographed much darker than the tall kind.
 if (vTuft.y < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.1, 0.62), 0.45) * 2.5;
-diffuseColor.rgb *= tone * vColor.r * 1.45;`,
+diffuseColor.rgb *= tone * vColor.r * 1.45 * (1.0 - uRain * 0.42);
+// In winter only dry stalks are left, with a bit of snow in the tips.
+diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.5, 1.2, 0.8), uSnow * 0.8);
+diffuseColor.rgb = mix(diffuseColor.rgb, SNOW * 0.9, uSnow * 0.6 * smoothstep(0.62, 0.95, vColor.r));`,
       )
   })
   const mesh = new THREE.Mesh(g, m)
@@ -217,6 +222,7 @@ export class Undergrowth {
   vec3 tone = mix(vec3(0.75, 0.95, 0.6), vec3(1.2, 1.15, 0.75), vLook.x);
   if (vLook.z < 0.5) tone = mix(tone, vec3(1.7, 0.95, 0.4), smoothstep(${(1.05 - autumn).toFixed(2)}, ${(1.25 - autumn).toFixed(2)}, vLook.x + 0.1));
   diffuseColor.rgb *= tone * vColor.r * (vLook.z < 0.5 ? 1.75 : 1.25);
+  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW * 0.95, uSnow * smoothstep(0.55, 0.95, vColor.r + (diffuseColor.g - 0.12) * 1.4));
 }`,
     })
     const before = leafy.onBeforeCompile
@@ -242,11 +248,13 @@ export class Undergrowth {
       const s = g.boundingBox!.getSize(new THREE.Vector3())
       return Math.max(s.x, s.z)
     }
-    const rockTone = 'diffuseColor.rgb *= mix(vec3(0.72, 0.78, 0.66), vec3(1.12, 1.08, 1.0), vLook.x) * (vWorld.y < 0.45 ? 0.62 : 1.0);'
+    // Rain makes them darker, snow stays on top.
+    const topped = ' diffuseColor.rgb = snowed(diffuseColor.rgb * (1.0 - uRain * 0.4), dot(normalize(vNormal), viewMatrix[1].xyz), clamp(diffuseColor.g * 6.0 + 0.2, 0.0, 1.0));'
+    const rockTone = 'diffuseColor.rgb *= mix(vec3(0.72, 0.78, 0.66), vec3(1.12, 1.08, 1.0), vLook.x) * (vWorld.y < 0.45 ? 0.62 : 1.0);' + topped
     const rocks = assets.rocks.map((r, i) => new Batch(normalized(r, 2.25 / widest(normalized(r, 1, 0)), 0.06), solid(r, `rock-${q.treeMid}-${i}`, rockTone), 260))
     this.layer(world.rocks, 2, q.treeMid * 1.5 + 12, rocks, (k) => k % rocks.length, true)
     const byName = (n: string) => assets.wood.find((m) => m.name.startsWith(n))!
-    const woodTone = 'diffuseColor.rgb *= mix(vec3(0.7, 0.72, 0.62), vec3(1.1, 1.0, 0.9), vLook.x);'
+    const woodTone = 'diffuseColor.rgb *= mix(vec3(0.7, 0.72, 0.62), vec3(1.1, 1.0, 0.9), vLook.x);' + topped
     const logs = ['dead_tree_trunk', 'dead_tree_trunk_02'].map((n, i) => {
       const source = assets.wood.find((m) => m.name === n) ?? byName(n)
       const unit = normalized(source, 1, 0)

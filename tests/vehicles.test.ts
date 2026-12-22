@@ -3,6 +3,7 @@ import { statsOf, VEHICLES, type VehicleSpec } from '../src/game/vehicles'
 import { initPhysics, PhysicsWorld, STEP } from '../src/physics/physics'
 import { damageFor, Vehicle } from '../src/physics/vehicle'
 import type { World } from '../src/world/worldgen'
+import { ROUTES } from '../src/world/routes'
 import { flatWorld } from './flat'
 
 beforeAll(initPhysics)
@@ -92,6 +93,21 @@ describe('driving', () => {
       })
       expect(metres).toBeGreaterThan(12)
       expect(metres).toBeLessThan(32)
+    }
+  })
+  it('needs more room to stop in the rain, and most of all in the snow', () => {
+    for (const v of VEHICLES) {
+      const [dry, rain, snow] = (['dry', 'rain', 'snow'] as const).map((weather) =>
+        onRoad(v, { ...flat, cfg: ROUTES.find((r) => r.weather === weather)! }, (car, step) => {
+          while (car.speed < 50 / 3.6) step(0.6)
+          const z = car.body.translation().z
+          while (car.speed > 0.8) step(-1)
+          return car.body.translation().z - z
+        }),
+      )
+      expect(rain).toBeGreaterThan(dry * 1.05)
+      expect(snow).toBeGreaterThan(rain * 1.1)
+      expect(snow).toBeLessThan(dry * 2.2)
     }
   })
   it('reverses after stopping', () => {

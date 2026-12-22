@@ -118,6 +118,8 @@ class Tracks {
   private readonly geometry = new THREE.BufferGeometry()
 
   constructor(private readonly world: World) {
+    // Packed snow turns bluish grey; wet earth only gets darker.
+    const dark = world.cfg.weather === 'snow' ? 'vec3(0.34, 0.30, 0.25)' : 'vec3(0.30)'
     const n = 4 * SEGMENTS * 4
     this.pos = new Float32Array(n * 3)
     this.strength = new Float32Array(n * 2)
@@ -135,7 +137,7 @@ class Tracks {
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
         vertexShader: 'attribute vec2 aMark; varying vec2 vMark; varying vec3 vW; void main() { vMark = aMark; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 vMark; varying vec3 vW; void main() { float edge = smoothstep(1.0, 0.72, abs(vMark.y)); float lug = 0.72 + 0.28 * step(0.45, fract(vW.x * 5.3 + vW.z * 4.1)); float a = vMark.x * edge * lug * smoothstep(60.0, 25.0, distance(vW, cameraPosition)); gl_FragColor = vec4(vec3(1.0 - 0.30 * a), 1.0); }',
+        fragmentShader: `varying vec2 vMark; varying vec3 vW; void main() { float edge = smoothstep(1.0, 0.72, abs(vMark.y)); float lug = 0.72 + 0.28 * step(0.45, fract(vW.x * 5.3 + vW.z * 4.1)); float a = vMark.x * edge * lug * smoothstep(60.0, 25.0, distance(vW, cameraPosition)); gl_FragColor = vec4(1.0 - ${dark} * a, 1.0); }`,
       }),
     )
     this.mesh.frustumCulled = false
@@ -207,19 +209,22 @@ export class Effects {
   }
 
   crash(x: number, y: number, z: number, force: number, ground: boolean) {
+    const snow = this.world.cfg.weather === 'snow'
     const n = Math.min(26, Math.round(4 + force * 2))
     for (let i = 0; i < n; i++) {
       const s = 1 + Math.random() * force * 0.35
       const a = Math.random() * 6.28
       const bark: [number, number, number] = Math.random() < 0.5 ? [0.16, 0.11, 0.07] : [0.1, 0.13, 0.05]
       this.particles.emit('chip', x, y, z, Math.cos(a) * s, 1 + Math.random() * 3.5, Math.sin(a) * s, 0.03 + Math.random() * 0.08, bark, 1, 0.9 + Math.random() * 0.6)
-      if (i % 3 === 0) this.particles.emit('dust', x, y, z, Math.cos(a) * s * 0.4, 0.4 + Math.random(), Math.sin(a) * s * 0.4, 0.5, ground ? [0.3, 0.24, 0.17] : [0.24, 0.21, 0.16], 0.35, 1.2)
+      if (i % 3 === 0) this.particles.emit('dust', x, y, z, Math.cos(a) * s * 0.4, 0.4 + Math.random(), Math.sin(a) * s * 0.4, 0.5, snow ? [0.8, 0.84, 0.9] : ground ? [0.3, 0.24, 0.17] : [0.24, 0.21, 0.16], snow ? 0.6 : 0.35, 1.2)
     }
+    // A knock against a tree shakes the snow out of it.
+    if (snow && !ground) for (let i = 0; i < 18 + force * 3; i++) this.particles.emit('dust', x + (Math.random() - 0.5) * 3, y + 1.5 + Math.random() * 3, z + (Math.random() - 0.5) * 3, 0, -1.6 - Math.random() * 1.5, 0, 0.25 + Math.random() * 0.4, [0.85, 0.89, 0.95], 0.5, 1.6)
   }
 
   update(car: Vehicle, dt: number) {
     this.tracks.update(car)
-    const wet = this.world.cfg.wetness
+    const { wetness: wet, weather } = this.world.cfg
     const speed = Math.abs(car.speed)
     this.owed = Math.min(6, this.owed + dt * 34)
     const v = car.body.linvel()
@@ -240,7 +245,15 @@ export class Effects {
       }
       const effort = w.slip * 0.9 + (speed > 5 ? speed / 45 : 0)
       if (Math.random() > effort * 1.7) continue
-      if (Math.random() < 0.25 + wet * 0.55) {
+      if (weather === 'snow') {
+        // Powder thrown up by the wheels, with a few lumps in it.
+        this.particles.emit('dust', x + j(), y + 0.1, z + j(), v.x * 0.35 + j() * 2, 0.5 + Math.random() * 0.9, v.z * 0.35 + j() * 2, 0.22 + Math.random() * 0.4, [0.82, 0.86, 0.93], 0.16 + effort * 0.35, 0.8 + Math.random() * 0.7)
+        if (w.slip > 0.15) this.particles.emit('chip', x + j(), y + 0.1, z + j(), v.x * 0.35 + j() * 5, 1 + Math.random() * 2.4, v.z * 0.35 + j() * 5, 0.015 + Math.random() * 0.035, [0.8, 0.84, 0.9], 1, 0.8)
+        continue
+      }
+      // In the rain the tyres pull up a low mist.
+      if (weather === 'rain' && speed > 6 && Math.random() < 0.5) this.particles.emit('dust', x + j(), y + 0.15, z + j(), v.x * 0.4 + j(), 0.5 + Math.random() * 0.4, v.z * 0.4 + j(), 0.3 + Math.random() * 0.4, [0.5, 0.52, 0.53], Math.min(0.16, speed * 0.008), 0.7)
+      if (weather === 'rain' || Math.random() < 0.25 + wet * 0.55) {
         if (w.slip > 0.12 || speed > 8)
           this.particles.emit('mud', x + j(), y + 0.1, z + j(), v.x * 0.35 + j() * 5, 1.2 + Math.random() * 2.6, v.z * 0.35 + j() * 5, 0.015 + Math.random() * 0.03, [0.1, 0.075, 0.05], 1, 0.9)
       } else this.particles.emit('dust', x + j(), y + 0.12, z + j(), v.x * 0.22 + j(), 0.45 + Math.random() * 0.5, v.z * 0.22 + j(), 0.35 + Math.random() * 0.5, [0.4, 0.355, 0.29], (0.06 + effort * 0.2) * (1 - wet * 0.5), 1.5 + Math.random())

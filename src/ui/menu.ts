@@ -1,18 +1,14 @@
 import { clockText, medalFor } from '../game/race'
 import type { Save } from '../game/save'
 import { statsOf, VEHICLES, type VehicleSpec, type VehicleStats } from '../game/vehicles'
-import { ROUTES, type RouteConfig } from '../world/routes'
-import { worldFor } from '../world/worlds'
+import { ROUTES, WEATHERS, type RouteConfig } from '../world/routes'
+import { Recent, worldFor } from '../world/worlds'
 import { h, icon } from './dom'
 import { drawCourse, drawMap, type RouteMap } from './map'
 
 export const FONT = "'National Park Variable', 'Trebuchet MS', sans-serif"
-const maps = new Map<string, Promise<RouteMap>>()
-export const mapFor = (cfg: RouteConfig): Promise<RouteMap> => {
-  let m = maps.get(cfg.id)
-  if (!m) maps.set(cfg.id, (m = worldFor(cfg).then((w) => drawMap(w, 1500))))
-  return m
-}
+const maps = new Recent<Promise<RouteMap>>(4)
+export const mapFor = (cfg: RouteConfig): Promise<RouteMap> => maps.get(cfg.id, () => worldFor(cfg).then((w) => drawMap(w, 1500)))
 
 const STATS: [keyof VehicleStats, string][] = [['speed', 'Top speed'], ['acceleration', 'Acceleration'], ['handling', 'Handling'], ['offroad', 'Rough ground'], ['toughness', 'Toughness']]
 const LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
@@ -31,6 +27,7 @@ export class Menu {
   readonly root: HTMLElement
   private readonly canvas = h<HTMLCanvasElement>('canvas')
   private readonly scale = h('p.scale')
+  private readonly weather = h('div.pick', { role: 'radiogroup', 'aria-label': 'Weather' })
   private readonly routes = h('div.routes', { role: 'radiogroup', 'aria-label': 'Route' })
   private readonly garage = h('section.garage', { 'aria-label': 'Vehicle' })
   private drawing = 0
@@ -42,7 +39,7 @@ export class Menu {
   ) {
     this.root = h(
       'main.menu', { hidden: true },
-      h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas), this.routes),
+      h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas), h('div.trips', null, this.weather, this.routes)),
       this.garage,
       h('nav.tools', null, h('button.chip', { onclick: () => on.help() }, 'How to drive'), h('button.chip', { onclick: () => on.settings() }, 'Settings')),
     )
@@ -69,25 +66,39 @@ export class Menu {
     this.drawing++
   }
 
+  private choose(r: RouteConfig) {
+    this.save.route = r.id
+    this.on.route(r)
+    void this.showMap()
+  }
+
   private showRoutes() {
+    const { weather, difficulty } = this.route
+    this.weather.replaceChildren(
+      ...WEATHERS.map(([id, name]) =>
+        h('label', null, h('input', {
+          type: 'radio', name: 'weather', value: id, checked: id === weather,
+          onchange: () => {
+            // The same kind of route in other weather.
+            this.choose(ROUTES.find((r) => r.weather === id && r.difficulty === difficulty)!)
+            this.showRoutes()
+            this.weather.querySelector<HTMLElement>(':checked')?.focus({ preventScroll: true })
+          },
+        }), name),
+      ),
+    )
     this.routes.replaceChildren(
-      ...ROUTES.map((r) => {
+      ...ROUTES.filter((r) => r.weather === weather).map((r) => {
         const best = this.save.best[r.id]
         const medal = best && medalFor(r, best.time)
-        const length = h('small', null, r.difficulty)
-        void worldFor(r).then((w) => (length.textContent = `${r.difficulty}, ${(w.trail.n / 1000).toFixed(1)} km`))
         return h(
           'label.route', null,
           h('input', {
             type: 'radio', name: 'route', value: r.id, checked: r.id === this.save.route,
-            onchange: () => {
-              this.save.route = r.id
-              this.on.route(r)
-              void this.showMap()
-            },
+            onchange: () => this.choose(r),
           }),
           h('span', null, h('strong', null, r.name), h('small.more', null, r.blurb)),
-          h('span.facts', null, length, h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span', { style: 'position:absolute;clip-path:inset(50%)' }, ` ${LABEL[medal]}`) : null)),
+          h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span', { style: 'position:absolute;clip-path:inset(50%)' }, ` ${LABEL[medal]}`) : null)),
         )
       }),
     )

@@ -20,8 +20,15 @@ const LEAF_COLOR = (autumn: number) => /* glsl */ `
   diffuseColor.rgb *= tone * 1.25;
 }`
 
+/** How much snow a bit of a branch carries: more on top of the tree and on the outside, in clumps. */
+const SNOW_LOAD = /* glsl */ `
+float snowLoad(float up, float shade, float leaf, vec2 uv) {
+  float clump = sin(uv.x * 43.0 + sin(uv.y * 31.0) * 1.7) * sin(uv.y * 53.0 + sin(uv.x * 37.0) * 1.9) * 0.5 + 0.5;
+  return smoothstep(0.30, 0.72, up * 0.42 + shade * 0.34 + clump * 0.26 + leaf * 0.5 - 0.16);
+}`
+
 /** Takes pictures of a tree from eight sides, for the thousands that stand far away. */
-const photographTrees = (renderer: THREE.WebGLRenderer, models: TreeModel[], assets: Assets): THREE.WebGLRenderTarget => {
+const photographTrees = (renderer: THREE.WebGLRenderer, models: TreeModel[], assets: Assets, snow: number): THREE.WebGLRenderTarget => {
   const w = 128
   const h = 256
   const target = new THREE.WebGLRenderTarget(w * VIEWS, h * models.length, {
@@ -35,11 +42,11 @@ const photographTrees = (renderer: THREE.WebGLRenderer, models: TreeModel[], ass
   // Plain colour times the shade in the vertex colours, stored as a square root to keep dark tones smooth.
   const flat = (map: THREE.Texture, cut: boolean) =>
     new THREE.ShaderMaterial({
-      uniforms: { map: { value: map } },
+      uniforms: { map: { value: map }, uSnow: { value: cut ? snow : 0 } },
       vertexColors: true,
       side: THREE.DoubleSide,
-      vertexShader: 'varying vec2 vUv; varying float vShade; void main() { vUv = uv; vShade = color.r; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vShade; void main() { vec4 c = texture2D(map, vUv); ${cut ? 'if (c.a < 0.35) discard;' : ''} gl_FragColor = vec4(sqrt(c.rgb * vShade), 1.0); }`,
+      vertexShader: 'varying vec2 vUv; varying float vShade; varying float vUp; void main() { vUv = uv; vShade = color.r; vUp = normal.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D map; uniform float uSnow; varying vec2 vUv; varying float vShade; varying float vUp; ${SNOW_LOAD} void main() { vec4 c = texture2D(map, vUv); ${cut ? 'if (c.a < 0.35) discard;' : ''} vec3 leaf = c.rgb * vShade; leaf = mix(leaf, vec3(0.79, 0.84, 0.91) * (0.55 + 0.45 * vShade), uSnow * snowLoad(normalize(vec3(0.0, vUp, 0.0) + 1e-5).y * abs(vUp), vShade, c.g, vUv)); gl_FragColor = vec4(sqrt(leaf), 1.0); }`,
     })
   const leaf = flat(assets.boughs, true)
   const barks = assets.bark.map((b) => flat(b, false))
@@ -103,7 +110,7 @@ export class Forest {
   ) {
     const models = buildTrees()
     this.grid = new Grid(world.trees, 18)
-    this.photos = photographTrees(renderer, models, assets)
+    this.photos = photographTrees(renderer, models, assets, world.cfg.snow)
     const color = LEAF_COLOR(world.cfg.autumn)
     // The next version appears completely before the old one goes, so there are never holes in a tree.
     const midIn: [number, number] = [q.treeNear - 5, q.treeNear - 1]
@@ -115,7 +122,12 @@ export class Forest {
       const m = new THREE.MeshLambertMaterial({ map: assets.boughs, side: THREE.DoubleSide, alphaTest: 0.42, vertexColors: true, alphaToCoverage: q.msaa > 0 })
       instanced(m, `leaf-${key}-${world.cfg.id}-${q.treeNear}`, {
         wind: true, thin: true, cutout: true, clearView, ...fade,
-        color: `diffuseColor.rgb *= vColor.r;\n${color}`,
+        pars: SNOW_LOAD,
+        color: `
+float load = uSnow > 0.0 ? uSnow * snowLoad(dot(normalize(vNormal), viewMatrix[1].xyz), vColor.r, diffuseColor.g, vMapUv) : 0.0;
+diffuseColor.rgb *= vColor.r;
+${color}
+diffuseColor.rgb = mix(diffuseColor.rgb, SNOW * (0.55 + 0.45 * vColor.r), load);`,
       })
       // The crown decides how a leaf is lit, whichever side you see.
       const before = m.onBeforeCompile
@@ -130,7 +142,9 @@ export class Forest {
       const m = new THREE.MeshLambertMaterial({ map: assets.bark[i], vertexColors: true, normalMap: clearView ? assets.barkNormal[i] : null })
       instanced(m, `bark-${key}-${i}-${q.treeNear}`, {
         clearView, ...fade,
-        color: 'diffuseColor.rgb *= vColor.r * mix(vec3(0.85, 0.82, 0.8), vec3(1.25, 1.12, 1.0), vLook.x);',
+        // A snowstorm sticks to the side of the trunk that faces the wind.
+        color: `diffuseColor.rgb *= vColor.r * mix(vec3(0.85, 0.82, 0.8), vec3(1.25, 1.12, 1.0), vLook.x) * (1.0 - uRain * 0.35);
+diffuseColor.rgb = mix(diffuseColor.rgb, SNOW * vColor.r, uSnow * 0.75 * smoothstep(0.5, 0.95, dot(normalize(vNormal), normalize((viewMatrix * vec4(-1.0, 0.25, -0.45, 0.0)).xyz)) + (diffuseColor.g - 0.1) * 0.8));`,
       })
       this.materials.push(m)
       return m
@@ -210,7 +224,10 @@ vec4 photo = texture2D(map, vMapUv);
   photo.a *= 1.0 + lod * 0.35;
 }
 diffuseColor = vec4(photo.rgb * photo.rgb, photo.a);
+vec3 plain = diffuseColor.rgb;
 { ${color} }
+// The photo already has the snow in it. Snow is bluish and bright, needles never are.
+diffuseColor.rgb = mix(diffuseColor.rgb, plain, uSnow > 0.0 ? smoothstep(0.10, 0.34, plain.b) : 0.0);
 // Lower parts of the forest stand in each other's shade.
 diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.05, 0.85, vFar.y);`,
         )

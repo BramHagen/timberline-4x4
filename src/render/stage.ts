@@ -11,6 +11,7 @@ import { installAtmosphere, shared, Sky } from './atmosphere'
 import { CameraRig } from './cameraRig'
 import { CarView } from './carView'
 import { Effects } from './effects'
+import { Fall } from './fall'
 import { Forest } from './forest'
 import { bakeGround, type GroundData } from './groundData'
 import { Post } from './post'
@@ -45,6 +46,7 @@ export class Stage {
   private forest: Forest | null = null
   private undergrowth: Undergrowth | null = null
   private water: Water | null = null
+  private fall: Fall | null = null
   private readonly frustum = new THREE.Frustum()
   private readonly matrix = new THREE.Matrix4()
   private readonly pos = new THREE.Vector3()
@@ -72,8 +74,12 @@ export class Stage {
   async loadRoute(cfg: RouteConfig, font: string, tick: (p: number) => void) {
     const [picture, world] = await Promise.all([loadSky(cfg.sky.id), worldFor(cfg)])
     this.clearRoute()
+    shared.uSnow.value = cfg.snow
     this.sky.apply(this.renderer, cfg.sky, picture)
     this.post.exposure = cfg.sky.exposure
+    this.post.sunny = !cfg.sky.overcast
+    shared.uRain.value = cfg.weather === 'rain' ? 0.5 + cfg.fall * 0.5 : 0
+    shared.uWind.value = cfg.wind
     this.world = world
     tick(0.35)
     await breathe()
@@ -99,6 +105,7 @@ export class Stage {
     this.undergrowth = new Undergrowth(world, ground, assets, q)
     this.water = new Water(world, ground, q.shadowRadius)
     scene.add(this.terrain.group, this.forest.group, this.undergrowth.group, this.water.mesh)
+    if (world.cfg.fall > 0) scene.add((this.fall = new Fall(world.cfg, ground, q)).group)
     const { sun } = this.sky
     sun.castShadow = true
     sun.shadow.mapSize.set(q.shadowSize, q.shadowSize)
@@ -116,12 +123,12 @@ export class Stage {
   }
 
   private clearScenery() {
-    for (const part of [this.terrain, this.forest, this.undergrowth, this.water]) {
+    for (const part of [this.terrain, this.forest, this.undergrowth, this.water, this.fall]) {
       if (!part) continue
       this.scene.remove('group' in part ? part.group : part.mesh)
       part.dispose()
     }
-    this.terrain = this.forest = this.undergrowth = this.water = null
+    this.terrain = this.forest = this.undergrowth = this.water = this.fall = null
   }
 
   private clearRoute() {
@@ -262,6 +269,7 @@ export class Stage {
     carView.update(car, this.pos, this.quat, dt, this.ground!.canopy(this.pos.x, this.pos.z))
     this.props!.update(this.time)
     if (dt > 0) this.effects!.update(car, dt)
+    this.fall?.update(camera.position, dt)
 
     // The shadow area sits in front of the camera and moves in whole shadow pixels, which stops flicker.
     const { sun } = this.sky

@@ -1,6 +1,7 @@
 import { clamp, damp, lerp, mulberry32, smoothstep } from '../core/math'
 import type { VehicleSpec } from '../game/vehicles'
 import type { Vehicle } from '../physics/vehicle'
+import type { RouteConfig } from '../world/routes'
 
 const RATE_REVS = 1500
 /** More cylinders give a fuller sound; this keeps every vehicle equally loud. */
@@ -172,6 +173,7 @@ export class Sound {
   private spec: VehicleSpec | null = null
   private horn: { gain: GainNode; tones: OscillatorNode[] } | null = null
   private night = false
+  private place: Pick<RouteConfig, 'weather' | 'fall' | 'wind'> = { weather: 'dry', fall: 0, wind: 1 }
   private birdTimer = 1
   private wheelLength = [0, 0, 0, 0]
   private noise!: AudioBuffer
@@ -203,6 +205,9 @@ export class Sound {
       slide: this.loop(gravel, 'lowpass', 800, 0.4),
       water: this.loop(hiss, 'bandpass', 520, 0.4),
       splash: this.loop(hiss, 'bandpass', 480, 0.35),
+      // Rain is a low, soft rush in the trees plus a dull patter on the roof. No tones, or it sounds like a tap.
+      rain: this.loop(hiss, 'lowpass', 750, 0.3),
+      roof: this.loop(gravel, 'bandpass', 420, 0.5),
     }
     this.noise = hiss
     this.crashes = [0.15, 0.45, 0.75, 1].flatMap((force, i) => [false, true].map((ground) => ({ force, ground, buffer: this.buffer(crashSound(ctx.sampleRate, force, ground, 31 + i * 2 + Number(ground))) })))
@@ -219,8 +224,9 @@ export class Sound {
     this.quiet = quiet
   }
 
-  setPlace(night: boolean) {
-    this.night = night
+  setPlace(cfg: RouteConfig) {
+    this.night = cfg.sky.night > 0
+    this.place = cfg
   }
 
   setVehicle(spec: VehicleSpec) {
@@ -289,7 +295,12 @@ export class Sound {
     to(this.world.gain, this.quiet ? 0.16 : 1 - Math.min(0.75, this.duck), this.duck > 0 ? 0.03 : 0.25)
     const l = this.loops
     const gust = 0.5 + 0.5 * Math.sin(now * 0.31) * Math.sin(now * 0.17 + 1)
-    to(l.trees.gain.gain, 0.04 + gust * 0.05, 0.6)
+    const { weather, fall, wind } = this.place
+    const snow = weather === 'snow'
+    const rain = weather === 'rain' ? fall : 0
+    to(l.trees.gain.gain, (0.04 + gust * 0.05) * wind ** 1.3, 0.6)
+    to(l.rain.gain.gain, rain * 0.28, 0.5)
+    to(l.roof.gain.gain, rain * (0.26 + gust * 0.08), 0.5)
     // Only right beside the river, and softly.
     to(l.water.gain.gain, 0.06 * smoothstep(26, 2, river), 0.3)
     this.wildlife(dt, canopy)
@@ -329,8 +340,11 @@ export class Sound {
     const v = smoothstep(0, 22, speed)
     to(l.roll.gain.gain, grip * v * (0.12 + this.rough * 0.55), 0.04)
     to(l.roll.filter.frequency, 110 + speed * 14, 0.1)
-    to(l.gravel.gain.gain, (grip - soft * 0.55 - wet) * smoothstep(0.5, 18, speed) * (0.24 + this.rough * 0.6), 0.04)
-    to(l.gravel.source.playbackRate, 0.75 + speed * 0.012, 0.1)
+    // Snow swallows the sharp sounds: what is left is a dull crunch.
+    to(l.gravel.filter.frequency, snow ? 520 : rain ? 1000 : 1500, 0.2)
+    to(l.slide.filter.frequency, snow ? 420 : 800, 0.2)
+    to(l.gravel.gain.gain, (snow ? 1.1 : 1) * (grip - soft * 0.55 - wet) * smoothstep(0.5, 18, speed) * (0.24 + this.rough * 0.6), 0.04)
+    to(l.gravel.source.playbackRate, (snow ? 0.55 : 0.75) + speed * 0.012, 0.1)
     to(l.slide.gain.gain, slip * 0.9 * smoothstep(1, 7, speed + load * 6), 0.05)
     to(l.splash.gain.gain, wet * smoothstep(0.8, 9, speed) * 0.5, 0.06)
     to(l.wind.gain.gain, smoothstep(9, 42, speed) * 0.3, 0.2)
@@ -460,6 +474,8 @@ export class Sound {
 
   /** Birds by day; crickets and an owl at dusk. */
   private wildlife(dt: number, canopy: number) {
+    // Birds and crickets keep quiet in bad weather.
+    if (this.place.fall > 0.3) return
     this.birdTimer -= dt
     if (this.birdTimer > 0) return
     const ctx = this.ctx!

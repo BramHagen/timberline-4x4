@@ -1,15 +1,19 @@
 import { clamp, wrapAngle } from '../core/math'
-import type { Controls, Vehicle } from '../physics/vehicle'
+import { SURFACES, type Controls, type Vehicle } from '../physics/vehicle'
 import { headingOf, type World } from '../world/worldgen'
 
 /** Follows the trail. Used by the tests and for the demo drive behind the menu. */
 export class Autopilot {
   s = 0
+  /** Grip compared with a dry trail. */
+  private readonly hold: number
   constructor(
     private readonly world: World,
     /** 1 is brisk, lower is careful. */
     private readonly pace = 0.8,
-  ) {}
+  ) {
+    this.hold = SURFACES[world.cfg.weather].trail.grip / SURFACES.dry.trail.grip
+  }
 
   reset(s: number) {
     this.s = s
@@ -47,8 +51,8 @@ export class Autopilot {
       const a = (at + k) % n
       const b = (at + k + 6) % n
       const turn = Math.acos(Math.min(1, trail.tx[a] * trail.tx[b] + trail.tz[a] * trail.tz[b])) / 6
-      const corner = Math.sqrt((4.6 * this.pace) / Math.max(turn, 1e-4))
-      goal = Math.min(goal, Math.sqrt(corner * corner + 2 * 2.6 * k))
+      const corner = Math.sqrt((4.6 * this.pace * this.hold) / Math.max(turn, 1e-4))
+      goal = Math.min(goal, Math.sqrt(corner * corner + 2 * 2.6 * this.hold * k))
     }
     return { drive: clamp((goal - v) * 0.6, -1, 1), steer: clamp(angle / limit, -1, 1), handbrake: false }
   }

@@ -126,6 +126,8 @@ export interface InstanceLook {
   fadeOut?: [number, number]
   /** Extra GLSL that may change `diffuseColor` in the fragment shader. */
   color?: string
+  /** GLSL functions that `color` needs. */
+  pars?: string
   /** Light that shines through thin leaves. */
   thin?: boolean
   /** Keep the see-through parts from vanishing in the distance. */
@@ -172,7 +174,7 @@ vLook = vec3(iLook.y, distance(iPlace.xz, cameraPosition.xz), iLook.z);
     if (look.fadeOut) fade.push(`if (dither < smoothstep(${look.fadeOut[0].toFixed(1)}, ${look.fadeOut[1].toFixed(1)}, vLook.y)) discard;`)
     if (look.clearView) fade.push('if (dither > smoothstep(1.4, 4.2, length(vWorld - cameraPosition))) discard;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vLook;\n${Object.keys(look.uniforms ?? {}).map((u) => `uniform sampler2D ${u};`).join('\n')}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vLook;\n${Object.keys(look.uniforms ?? {}).map((u) => `uniform sampler2D ${u};`).join('\n')}\n${look.pars ?? ''}`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `

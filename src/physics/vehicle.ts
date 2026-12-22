@@ -1,5 +1,6 @@
 import { clamp, damp, lerp, smoothstep } from '../core/math'
 import type { VehicleSpec } from '../game/vehicles'
+import type { Weather } from '../world/routes'
 import { heightAt, sampleGrid, WATER_LEVEL } from '../world/worldgen'
 import { GRAVITY, RAPIER, STEP, type PhysicsWorld } from './physics'
 
@@ -13,13 +14,31 @@ export interface Controls {
 
 export type Surface = 'trail' | 'forest' | 'water' | 'wood' | 'air'
 
-/** Grip and rolling drag (in g) for each surface. */
-const SURFACES: Record<Surface, { grip: number; drag: number }> = {
-  trail: { grip: 0.94, drag: 0.02 },
-  forest: { grip: 0.78, drag: 0.055 },
-  water: { grip: 0.7, drag: 0.07 },
-  wood: { grip: 0.88, drag: 0.015 },
-  air: { grip: 0, drag: 0 },
+type Ground = Record<Surface, { grip: number; drag: number }>
+
+/** Grip and rolling drag (in g) for each surface, per kind of weather. */
+export const SURFACES: Record<Weather, Ground> = {
+  dry: {
+    trail: { grip: 0.94, drag: 0.02 },
+    forest: { grip: 0.78, drag: 0.055 },
+    water: { grip: 0.7, drag: 0.07 },
+    wood: { grip: 0.88, drag: 0.015 },
+    air: { grip: 0, drag: 0 },
+  },
+  rain: {
+    trail: { grip: 0.76, drag: 0.028 },
+    forest: { grip: 0.66, drag: 0.07 },
+    water: { grip: 0.66, drag: 0.07 },
+    wood: { grip: 0.66, drag: 0.015 },
+    air: { grip: 0, drag: 0 },
+  },
+  snow: {
+    trail: { grip: 0.6, drag: 0.03 },
+    forest: { grip: 0.54, drag: 0.095 },
+    water: { grip: 0.62, drag: 0.07 },
+    wood: { grip: 0.56, drag: 0.02 },
+    air: { grip: 0, drag: 0 },
+  },
 }
 
 export interface Wheel {
@@ -98,6 +117,7 @@ export class Vehicle {
   private readonly damperRebound: number
   private readonly restLength: number
   private readonly pull: number
+  private readonly ground: Ground
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
 
   constructor(
@@ -106,6 +126,7 @@ export class Vehicle {
   ) {
     const b = spec.body
     const { world } = phys
+    this.ground = SURFACES[phys.data.cfg.weather]
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setAngularDamping(0.25))
     const box = (y0: number, y1: number, z0: number, z1: number, hw: number, round: number) =>
       world.createCollider(
@@ -260,7 +281,7 @@ export class Vehicle {
         load = clamp(load, 0, spec.mass * GRAVITY * 2.6)
         w.load = load
 
-        const surface = SURFACES[w.surface]
+        const surface = this.ground[w.surface]
         // Tyre directions, flat on the ground.
         const cs = Math.cos(w.steer)
         const sn = Math.sin(w.steer)

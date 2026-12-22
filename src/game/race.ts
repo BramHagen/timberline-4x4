@@ -165,6 +165,13 @@ export class Race {
     if (this.sunk > 1.2) this.backToTrail('water')
   }
 
+  /** Starts the 3, 2, 1 again, after a pause in the middle of it. */
+  recount() {
+    if (this.phase !== 'countdown') return
+    this.clock = 0
+    this.counted = COUNTDOWN + 1
+  }
+
   /** Puts the car back on the trail near where it is now, for five seconds. */
   reset() {
     if (this.phase === 'driving') this.backToTrail('reset')

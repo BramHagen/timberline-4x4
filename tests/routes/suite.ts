@@ -17,6 +17,8 @@ export const testRoute = (id: string) => {
       expect(trail.n).toBeGreaterThan(2100)
       expect(trail.n).toBeLessThan(3600)
       expect(w.controls).toHaveLength(cfg.controls + 1)
+      // The menu shows this number without having to build the world.
+      expect(cfg.km).toBe(Math.round(trail.n / 100) / 10)
     })
 
     it('keeps every obstacle off the trail', () => {

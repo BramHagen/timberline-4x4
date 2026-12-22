@@ -49,7 +49,7 @@ export const showSettings = (save: Save, on: SettingsEvents, closed: () => void)
 export const showHelp = (touch: boolean, closed: () => void) => {
   const thumbs: [string, string][] = [
     ['Left thumb', 'Steer'], ['Right thumb', 'Gas and brake. Keep braking to reverse'],
-    ['Stuck?', 'A button appears that puts you back on the trail. It adds 5 seconds'], ['Pause', 'Camera, sound and picture quality'],
+    ['Stuck?', 'A button appears that puts you back on the trail. It adds 5 seconds'], ['Pause', 'Headlights, camera, sound and picture quality'],
   ]
   const rows: [string[], string][] = [
     [['W', '\u2191'], 'Gas'], [['S', '\u2193'], 'Brake, then reverse'], [['A', 'D'], 'Steer (or \u2190 and \u2192)'], [['Space'], 'Handbrake'],
@@ -65,7 +65,7 @@ export const showHelp = (touch: boolean, closed: () => void) => {
   return open(d, closed)
 }
 
-export const showPause = (save: Save, on: SettingsEvents & { resume(): void; reset(): void; restart(): void; menu(): void }) => {
+export const showPause = (save: Save, lights: boolean, on: SettingsEvents & { lights(v: boolean): void; resume(): void; reset(): void; restart(): void; menu(): void }) => {
   let then: () => void = on.resume
   const leave = (next: () => void) => () => {
     then = next
@@ -74,7 +74,7 @@ export const showPause = (save: Save, on: SettingsEvents & { resume(): void; res
   const d: HTMLDialogElement = h<HTMLDialogElement>(
     'dialog.paused', { 'aria-label': 'Paused' }, h('h2', null, 'Paused'),
     h('div.stack', null, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.reset) }, 'Back on the trail, +5 s'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
-    h('div', null, ...settingsForm(save, on)),
+    h('div', null, pick('Headlights', 'lights', [['off', 'Off'], ['on', 'On']], lights ? 'on' : 'off', (v) => on.lights(v === 'on')), ...settingsForm(save, on)),
   )
   return open(d, () => then())
 }

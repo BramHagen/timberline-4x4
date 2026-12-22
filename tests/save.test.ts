@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { parseSave } from '../src/game/save'
-import { ROUTES } from '../src/world/routes'
+import { ROUTES, WEATHERS } from '../src/world/routes'
 
 const splits = Array.from({ length: ROUTES[0].controls + 1 }, (_, i) => i + 1)
+
+describe('the list of routes', () => {
+  it('has an easy, a medium and a hard one for every kind of weather', () => {
+    for (const [weather] of WEATHERS) expect(ROUTES.filter((r) => r.weather === weather).map((r) => r.difficulty)).toEqual(['Easy', 'Medium', 'Hard'])
+    expect(new Set(ROUTES.map((r) => r.id)).size).toBe(9)
+  })
+})
 
 describe('saved data', () => {
   it('starts with sensible choices', () => {

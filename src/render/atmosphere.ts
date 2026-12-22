@@ -17,11 +17,30 @@ export const shared = {
   /** Real shadows fade out at this distance from the shadow centre. */
   uShadowCentre: { value: new THREE.Vector3() },
   uWind: { value: 1 },
+  /** How much snow lies on everything, and how hard it rains. */
+  uSnow: { value: 0 },
+  uRain: { value: 0 },
   /** Headlights of the car. Handled here instead of with real lamps, so switching them on costs nothing. */
   uHeadPos: { value: new THREE.Vector3() },
   uHeadDir: { value: new THREE.Vector3(0, 0, 1) },
   uHeadPower: { value: 0 },
 }
+
+/** Rings from raindrops on standing water, as a slope. */
+export const RINGS = /* glsl */ `
+vec2 rings(vec2 p, float t) {
+  vec2 sum = vec2(0.0);
+  for (int k = 0; k < 2; k++) {
+    vec2 i = floor(p), f = fract(p) - 0.5;
+    float h = fract(sin(dot(i, vec2(127.1, 311.7)) + float(k) * 7.3) * 43758.5453);
+    float age = fract(t * 1.4 + h);
+    f -= (vec2(fract(h * 91.7 + floor(t * 1.4 + h) * 0.618), fract(h * 57.3 + floor(t * 1.4 + h) * 0.755)) - 0.5) * 0.5;
+    float r = length(f);
+    sum += f / max(r, 0.01) * sin((r - age * 0.45) * 60.0) * smoothstep(0.09, 0.0, abs(r - age * 0.45)) * (1.0 - age);
+    p = p * 1.31 + 5.7;
+  }
+  return sum;
+}`
 
 let installed = false
 
@@ -54,6 +73,12 @@ export const installAtmosphere = () => {
   uniform vec3 uHeadPos;
   uniform vec3 uHeadDir;
   uniform float uHeadPower;
+  uniform float uSnow;
+  uniform float uRain;
+  const vec3 SNOW = vec3(0.79, 0.84, 0.91);
+
+  // Snow lies on what faces the sky. \`grain\` from 0 to 1 gives it a ragged edge.
+  vec3 snowed(vec3 color, float up, float grain) { return uSnow > 0.0 ? mix(color, SNOW, uSnow * smoothstep(0.42, 0.72, up + (grain - 0.5) * 0.5)) : color; }
 
   vec3 headlight(vec3 world, out vec3 toLamp) {
     toLamp = uHeadPos - world;
@@ -213,6 +238,7 @@ uniform vec3 uFogSun;
 uniform vec3 uSunDir;
 uniform float uFogDensity;
 uniform float uForest;
+uniform float uSnow;
 uniform vec3 uSunGlow;
 float hash(float n) { return fract(sin(n) * 43758.5453); }
 void main() {
@@ -234,9 +260,10 @@ void main() {
     float i = floor(a);
     float line = mix(hash(i), hash(i + 1.0), smoothstep(0.0, 1.0, fract(a))) * 14.0 + 15.0;
     float tree = smoothstep(line + 3.0, line - 5.0, el);
-    vec3 forest = mix(vec3(0.030, 0.042, 0.022), haze * 0.30, smoothstep(-2.0, 18.0, el) * 0.5);
+    vec3 forest = mix(mix(vec3(0.030, 0.042, 0.022), haze * 0.42, uSnow), haze * 0.30, smoothstep(-2.0, 18.0, el) * 0.5);
     c = mix(c, forest, tree * 0.93);
-    c = mix(c, vec3(0.050, 0.044, 0.030) * (0.6 + 0.8 * uLevel), smoothstep(0.0, -10.0, el));
+    // Snow on the ground throws light back up, against the sides and the belly of the car.
+    c = mix(c, mix(vec3(0.050, 0.044, 0.030) * (0.6 + 0.8 * uLevel), uFogColor * 0.75, uSnow), smoothstep(0.0, -10.0, el));
   }
   gl_FragColor = vec4(c, 1.0);
 }`,
@@ -289,8 +316,8 @@ export class Sky {
     picture.minFilter = THREE.LinearFilter
     const u = this.material.uniforms
     u.uSky.value = picture
-    u.uLevel.value = cfg.night > 0 ? 0.42 : 1
-    u.uSunGlow.value.setRGB(...cfg.sunColor).multiplyScalar(cfg.night > 0 ? 0.12 : 1)
+    u.uLevel.value = cfg.level ?? (cfg.night > 0 ? 0.42 : 1)
+    u.uSunGlow.value.setRGB(...cfg.sunColor).multiplyScalar(cfg.overcast ? 0 : cfg.night > 0 ? 0.12 : 1)
 
     this.sun.color.setRGB(...cfg.sunColor)
     this.sun.intensity = cfg.sunIntensity

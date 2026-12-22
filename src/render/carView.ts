@@ -177,6 +177,7 @@ export class CarView {
     uSurf: { value: NAMES.map((n) => new THREE.Vector3(...(SURFACES[n].slice(3) as [number, number, number]))) },
     uGlow: { value: NAMES.map(() => new THREE.Vector3()) },
     uDirt: { value: 0 },
+    uSoil: { value: new THREE.Vector3(0.135, 0.098, 0.064) },
     uOpen: { value: 1 },
   }
   private brake = 0
@@ -204,6 +205,12 @@ export class CarView {
     }
     glass.renderOrder = 12
     this.setPaint(paint)
+  }
+
+  /** What sticks to the car: brown mud, or grey-white slush in the snow. */
+  setSoil(snow: boolean) {
+    if (snow) this.uniforms.uSoil.value.set(0.5, 0.53, 0.57)
+    else this.uniforms.uSoil.value.set(0.135, 0.098, 0.064)
   }
 
   setPaint(hex: string) {
@@ -234,7 +241,7 @@ vTint = uTint[kind]; vSurf = uSurf[kind]; vGlow = uGlow[kind]; vLocal = position
         .replace(
           '#include <common>',
           `#include <common>
-uniform float uDirt; uniform float uOpen; varying float vShade;
+uniform float uDirt; uniform vec3 uSoil; uniform float uOpen; varying float vShade;
 varying vec3 vTint; varying vec3 vSurf; varying vec3 vGlow; varying vec3 vLocal; varying float vDent; varying float vUp;
 ${NOISE}`,
         )
@@ -245,7 +252,7 @@ float grit = noise3(vLocal * 5.0) * 0.55 + noise3(vLocal * 19.0) * 0.3 + noise3(
 float reach = ${wheel ? '0.95' : '1.35 - smoothstep(0.35, 1.0 + uDirt * 0.9, vLocal.y) * 1.25 + max(vUp, 0.0) * 0.12'};
 float dirt = smoothstep(0.42, 0.95, uDirt * reach + (grit - 0.5) * 0.75 + uDirt * 0.18) * 0.92;
 float bare = smoothstep(0.35, 0.6, vDent * (0.45 + grit * 1.1)) * step(0.5, vSurf.z);
-diffuseColor.rgb = mix(mix(vTint, vec3(0.16, 0.155, 0.15), bare * 0.8), vec3(0.135, 0.098, 0.064) * (0.7 + grit * 0.6), dirt);`,
+diffuseColor.rgb = mix(mix(vTint, vec3(0.16, 0.155, 0.15), bare * 0.8), uSoil * (0.7 + grit * 0.6), dirt);`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(vSurf.x, 0.6, bare), 0.95, dirt);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.5, bare) * (1.0 - dirt);')
@@ -271,7 +278,7 @@ reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, 0.5);`,
         .replace('#include <common>', '#include <common>\nattribute float aDent; varying float vDent; varying vec3 vLocal;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDent = aDent; vLocal = position;')
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uDirt; uniform float uOpen; varying float vDent; varying vec3 vLocal;\n${NOISE}`)
+        .replace('#include <common>', `#include <common>\nuniform float uDirt; uniform vec3 uSoil; uniform float uOpen; varying float vDent; varying vec3 vLocal;\n${NOISE}`)
         .replace(
           '#include <color_fragment>',
           `
@@ -279,7 +286,7 @@ float film = uDirt * uDirt * (0.10 + 0.5 * smoothstep(0.55, 0.9, noise3(vLocal *
 // Cracks spread out from where the glass was hit.
 float web = min(abs(noise3(vLocal * 9.0) - 0.5), abs(noise3(vLocal * 21.0 + 7.0) - 0.5));
 float crack = smoothstep(0.03, 0.0, web) * smoothstep(0.12, 0.5, vDent);
-diffuseColor = mix(diffuseColor, vec4(0.30, 0.25, 0.18, 0.95), film);
+diffuseColor = mix(diffuseColor, vec4(min(uSoil * 2.4, vec3(0.75)), 0.95), film);
 diffuseColor = mix(diffuseColor, vec4(0.6, 0.65, 0.65, 1.0), crack * 0.8);`,
         )
         .replace(

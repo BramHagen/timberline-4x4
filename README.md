@@ -6,11 +6,21 @@ Drive a 4x4 through the forest from control to control, and bring it home in one
 
 ![The Warden on the Morning loop](docs/drive.jpg)
 
+![The same car on White ridge, in the snow](docs/snow.jpg)
+
 It is the big brother of [driving-car](https://github.com/BramHagen/driving-car): the same idea, built again from scratch.
 
 ## The game
 
-- **Three routes.** Morning loop is wide and gentle, Ridge run is steep, and Last light is a narrow, muddy trail at dusk. Each one crosses the river twice: over a bridge and through a ford.
+- **Nine routes.** Three dry, three in the rain and three in the snow, each time an easy, a medium and a hard one. Every route crosses the river twice: over a bridge and through a ford.
+- **Weather you can feel.** Rain makes the trail slippery and snow even more so. You need more room to stop, and too much speed carries you into the trees.
+
+  | | Easy | Medium | Hard |
+  | --- | --- | --- | --- |
+  | Dry | Morning loop | Ridge run | Last light |
+  | Rain | Drizzle loop | Muddy hollow | Night rain |
+  | Snow | First snow | White ridge | Blizzard |
+
 - **Three vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The bars on their cards are checked against the driving physics by a test.
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
 - **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
@@ -30,7 +40,7 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 | H | Horn |
 | Esc or P | Pause |
 
-A gamepad works too, and phones get buttons on the screen. If driving is not smooth, choose a lower picture quality under Settings.
+A gamepad works too, and phones get buttons on the screen. The pause menu has the headlights, camera, sound and picture quality, and counts down before you drive on. If driving is not smooth, choose a lower picture quality under Settings.
 
 ## Run it yourself
 

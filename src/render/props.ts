@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32 } from '../core/math'
 import { heightAt, type Control, type World } from '../world/worldgen'
 import type { Assets } from './assets'
-import { define } from './atmosphere'
+import { define, patch } from './atmosphere'
 
 export const CONTROL_ORANGE = '#f26a1b'
 export const COURSE_PURPLE = '#c0269f'
@@ -92,6 +92,7 @@ export class Props {
     this.lit = new THREE.MeshStandardMaterial({ map: flag, side: THREE.DoubleSide, roughness: 0.7, emissiveMap: flag, emissive: 0xffffff, emissiveIntensity: 0.25 })
     this.dim = new THREE.MeshStandardMaterial({ map: flag, side: THREE.DoubleSide, roughness: 0.8, color: 0x8a8a8a })
     for (const m of [wood, dark, this.lit, this.dim]) define(m, ground)
+    for (const m of [wood, dark]) this.weathered(m)
 
     // A soft column of light over the control you have to reach next.
     this.beaconMaterial = new THREE.ShaderMaterial({
@@ -142,6 +143,18 @@ export class Props {
       this.gates.push({ group: g, flags, beacon, passed: -1 })
     })
     this.buildBridge(world, wood, dark)
+  }
+
+  /** Wet wood is darker, and snow lies on top of it. On the bridge the wheels have worn it away. */
+  private weathered(m: THREE.Material) {
+    patch(m, 'weathered', (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <color_fragment>',
+        `diffuseColor.rgb *= 1.0 - uRain * 0.45;
+float planks = clamp(diffuseColor.g * 3.0, 0.0, 1.0);
+diffuseColor.rgb = snowed(diffuseColor.rgb, dot(normalize(vNormal), viewMatrix[1].xyz) - 0.42 * planks, planks);`,
+      )
+    })
   }
 
   private buildBridge(world: World, wood: THREE.Material, dark: THREE.Material) {

@@ -1,7 +1,7 @@
 import { Sound } from './audio/sound'
 import { clamp } from './core/math'
 import { Autopilot } from './game/autopilot'
-import { Race, RESET_PENALTY, type Result } from './game/race'
+import { COUNTDOWN, Race, RESET_PENALTY, type Result } from './game/race'
 import { loadSave, storeSave } from './game/save'
 import { VEHICLES } from './game/vehicles'
 import { Input, type Action } from './input/input'
@@ -40,6 +40,8 @@ export class App {
   private last = 0
   private owed = 0
   private carTurn = 0
+  /** Seconds until the game goes on after a pause, so your thumbs can get back to the pedals. */
+  private getReady = 0
 
   constructor() {
     this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement, this.save.quality)
@@ -50,7 +52,7 @@ export class App {
       route: () => {
         this.sound.click()
         this.keep()
-        void this.showRoute()
+        void this.showRoute().then(() => this.prepareMaps())
       },
       vehicle: () => {
         this.sound.click()
@@ -97,8 +99,13 @@ export class App {
     const boot = document.getElementById('boot')!
     boot.classList.add('gone')
     setTimeout(() => boot.remove(), 600)
-    // Have the other maps ready before you ask for them.
-    for (const r of ROUTES) await mapFor(r)
+    await this.prepareMaps()
+  }
+
+  /** Has the maps next to the chosen one ready before you ask for them. */
+  private async prepareMaps() {
+    const { weather } = this.menu.route
+    for (const r of ROUTES) if (r.weather === weather && this.mode === 'menu' && this.menu.route.weather === weather) await mapFor(r)
   }
 
   fail(text: string) {
@@ -135,8 +142,9 @@ export class App {
     if (turn !== this.carTurn) return
     this.stage.setVehicle(spec, view)
     view.lights = this.loaded!.sky.night > 0
+    view.setSoil(this.loaded!.weather === 'snow')
     this.sound.setVehicle(spec)
-    this.sound.setPlace(this.loaded!.sky.night > 0)
+    this.sound.setPlace(this.loaded!)
     this.stage.car!.onImpact = (i) => {
       if (this.mode === 'menu') return
       view.dent(i)
@@ -175,6 +183,7 @@ export class App {
   private toMenu() {
     this.mode = 'menu'
     this.race = null
+    this.getReady = 0
     this.input.enabled = false
     this.hud.hide()
     this.stage.post.fade = 0
@@ -216,10 +225,7 @@ export class App {
     stage.carView!.lights = cfg.sky.night > 0
     const { props } = stage
     this.race = new Race(stage.world!, stage.car!, {
-      count: (n) => {
-        hud.count(n)
-        sound.count(n)
-      },
+      count: (n) => this.count(n),
       control: (i, t) => {
         props!.touch(i + 1, stage.time)
         props!.setNext(i + 1, this.race!.total)
@@ -256,7 +262,7 @@ export class App {
     sound.setQuiet(false)
     sound.run()
     this.mode = 'race'
-    this.owed = 0
+    this.owed = this.getReady = 0
     this.pilot?.reset(0)
     ;(document.activeElement as HTMLElement | null)?.blur()
   }
@@ -290,17 +296,15 @@ export class App {
     this.input.enabled = false
     this.sound.setQuiet(true)
     this.show(
-      showPause(this.save, {
+      showPause(this.save, this.stage.carView!.lights, {
         ...this.settings,
-        resume: () => {
-          this.dialog = null
-          this.input.enabled = true
-          this.sound.setQuiet(false)
+        lights: (on) => {
+          this.stage.carView!.lights = on
+          this.sound.click()
         },
+        resume: () => this.resume(),
         reset: () => {
-          this.dialog = null
-          this.input.enabled = true
-          this.sound.setQuiet(false)
+          this.resume()
           this.race!.reset()
         },
         restart: () => this.again(),
@@ -310,6 +314,22 @@ export class App {
         },
       }),
     )
+  }
+
+  /** Counts down before the car moves again. The pedals work at once, so you can already hold the gas. */
+  private resume() {
+    this.dialog = null
+    this.input.enabled = true
+    // Before the start there is a countdown already, and a wreck gives you time by itself.
+    if (this.race!.phase === 'driving') this.getReady = COUNTDOWN
+    else this.race!.recount()
+    if (this.getReady > 0) this.count(COUNTDOWN)
+    else this.sound.setQuiet(false)
+  }
+
+  private count(n: number) {
+    this.hud.count(n)
+    this.sound.count(n)
   }
 
   private show(d: HTMLDialogElement, fromResult = false) {
@@ -385,12 +405,20 @@ export class App {
     const { stage, race } = this
     if (!stage.car || !stage.world || this.veil.classList.contains('on')) return
     this.input.poll(dt)
-    const paused = this.mode === 'race' && this.dialog !== null
+    const asleep = this.mode === 'race' && this.dialog !== null
+    if (!asleep && this.getReady > 0) {
+      const before = Math.ceil(this.getReady)
+      this.getReady = Math.max(0, this.getReady - dt)
+      const left = Math.ceil(this.getReady)
+      if (left < before) this.count(left)
+      if (left === 0) this.sound.setQuiet(false)
+    }
+    const paused = asleep || this.getReady > 0
     if (!paused) this.advance(dt)
 
     const { rig } = stage
     if (rig.showroom && this.mode === 'menu') this.frameMenu()
-    const fade = paused ? 0.7 : race?.phase === 'wrecked' ? 1 : 0
+    const fade = asleep ? 0.7 : race?.phase === 'wrecked' ? 1 : 0
     stage.post.fade += (fade - stage.post.fade) * Math.min(1, dt * 7)
     if (race && !paused) this.weather(dt)
     stage.frame(paused ? 0 : dt, this.owed / STEP, this.input.lookBack && this.mode === 'race')
@@ -406,13 +434,15 @@ export class App {
     }
   }
 
-  /** Mud collects while you drive, and the river washes it off. */
+  /** Mud or slush collects while you drive, and the river washes it off. */
   private weather(dt: number) {
     const { car, carView, world } = this.stage
     const speed = Math.min(20, Math.abs(car!.speed))
     const wet = car!.wheels.some((w) => w.surface === 'water')
-    const change = wet ? -speed * 0.05 : speed * (0.0004 + world!.cfg.wetness * 0.0011)
-    carView!.dirt = clamp(carView!.dirt + change * dt, 0.08, 0.95)
+    const { weather, wetness } = world!.cfg
+    const change = wet ? -speed * 0.05 : speed * (weather === 'snow' ? 0.0008 : 0.0004 + wetness * 0.0011)
+    // Rain keeps rinsing the car, and snow falls off by itself after a while.
+    carView!.dirt = clamp(carView!.dirt + change * dt, 0.08, weather === 'dry' ? 0.95 : weather === 'rain' ? 0.8 : 0.6)
   }
 
   /** Keeps the car in the free space beside the map and above its card. */

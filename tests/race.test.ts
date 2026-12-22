@@ -41,6 +41,22 @@ describe('the start', () => {
   })
 })
 
+describe('a pause during the start', () => {
+  it('begins the 3, 2, 1 again, and changes nothing once you are driving', () => {
+    const count = vi.fn()
+    const { race, wait } = setup({ count })
+    wait(1.5)
+    race.recount()
+    wait(2.5)
+    expect(race.phase).toBe('countdown')
+    wait(0.7)
+    expect(count.mock.calls.flat()).toEqual([3, 2, 3, 2, 1, 0])
+    expect(race.phase).toBe('driving')
+    race.recount()
+    expect(race.phase).toBe('driving')
+  })
+})
+
 describe('controls', () => {
   it('count one by one, and the last one ends the race', () => {
     const control = vi.fn()

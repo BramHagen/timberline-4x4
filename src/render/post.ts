@@ -18,6 +18,8 @@ export class Post {
   private w = 0
   private h = 0
   exposure = 1
+  /** False when clouds hide the sun, so there are no rays. */
+  sunny = true
   /** 0 to 1: drains colour, used when the car is wrecked or the game is paused. */
   fade = 0
 
@@ -161,7 +163,7 @@ void main() {
 
     // Sun rays, only while the sun is somewhere in front of you.
     let rays = 0
-    if (q.rays) {
+    if (q.rays && this.sunny) {
       p.copy(camera.position).addScaledVector(sun, 1000).project(camera)
       const facing = camera.getWorldDirection(d).dot(sun)
       rays = Math.max(0, Math.min(1, (facing - 0.1) * 2.0)) * 0.11

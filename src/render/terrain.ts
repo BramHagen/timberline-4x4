@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mulberry32 } from '../core/math'
 import { N, SIZE, HALF, type World } from '../world/worldgen'
 import type { Assets } from './assets'
-import { define, patch } from './atmosphere'
+import { define, patch, RINGS } from './atmosphere'
 import type { GroundData } from './groundData'
 
 const CHUNK = 64
@@ -53,6 +53,7 @@ uniform float uWet;
 uniform float uAutumn;
 
 uniform sampler2D uNoise;
+${RINGS}
 // Smooth noise with one texture read: the texture holds random numbers and blends between them.
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -96,6 +97,14 @@ w[3] = onTrail * muddy * (1.0 - bed * 0.8);
 w[4] = steep * (1.0 - onTrail);
 w[6] = max(bed * (1.0 - steep), onTrail * bed * 0.8);
 
+float lies = 0.0, worn = 0.0, buried = 0.0;
+if (uSnow > 0.0) {
+  // Not on steep rock, not in the river, thinner under the trees and worn away where wheels go.
+  lies = smoothstep(0.55, 0.76, slopeN.y + (n3 - 0.5) * 0.22) * smoothstep(0.02, 0.26, vWorld.y + (n1 - 0.5) * 0.24);
+  worn = onTrail * (rut * 0.75 + n1 * 0.3) * (1.25 - uSnow * 0.85) + (1.0 - groundInfo.b) * (1.0 - onTrail) * (1.15 - uSnow) * 0.9;
+  buried = lies * smoothstep(0.62, 0.72, uSnow - worn + (n3 - 0.5) * 0.3);
+}
+
 // Scales differ, so the repeats never line up. Every layer has its own metres per tile.
 float scale[7] = float[7](0.31, 0.37, 0.29, 0.24, 0.13, 0.41, 0.33);
 vec2 dx = dFdx(xz), dy = dFdy(xz);
@@ -104,7 +113,8 @@ vec3 colSum = vec3(0.0);
 vec3 nrSum = vec3(0.0);
 float sum = 0.0;
 for (int i = 0; i < 7; i++) {
-  if (w[i] < 0.05) continue;
+  // Under a closed layer of snow there is nothing to see.
+  if (w[i] < 0.05 || buried > 0.99) continue;
   float s = scale[i];
   vec2 uv = xz * s;
   // Turn the texture a little per layer.
@@ -132,14 +142,35 @@ colSum *= macro;
 vec3 grassTint = mix(vec3(0.62, 0.86, 0.36), vec3(1.15, 0.82, 0.38), uAutumn * smoothstep(0.3, 0.8, n2));
 colSum *= mix(vec3(1.0), grassTint, w[5] * 0.75);
 colSum *= mix(vec3(1.0), vec3(0.72, 0.95, 0.52), w[0] * 0.55);
-colSum *= mix(1.0, 1.45, onTrail * (1.0 - damp));
+colSum *= mix(1.0, 1.45, onTrail * (1.0 - damp) * (1.0 - uRain));
+// Soaked earth is darker and browner than dry gravel.
+colSum *= mix(vec3(1.0), vec3(0.74, 0.63, 0.52), uRain * onTrail);
 
 // Wet ground is darker and shines; the deepest ruts hold water.
 float wetness = clamp(onTrail * damp * (0.5 + rut * 0.6) + bed * smoothstep(0.7, 0.1, vWorld.y), 0.0, 1.0);
-float puddle = onTrail * damp * smoothstep(0.62, 0.74, vnoise(xz * 0.42 + 40.0) * 0.6 + rut * 0.32) * smoothstep(0.985, 0.996, slopeN.y);
+// Rain makes everything darker and glossier, not only the trail.
+wetness = max(wetness, uRain * (0.6 + 0.4 * n1) * (1.0 - steep * 0.4));
+float puddle = onTrail * damp * smoothstep(0.62, 0.74, vnoise(xz * 0.42 + 40.0) * 0.6 + rut * (0.32 + uRain * 0.1) + uRain * 0.03) * smoothstep(0.985 - uRain * 0.012, 0.996 - uRain * 0.008, slopeN.y);
 colSum *= mix(1.0, 0.55, wetness);
 colSum = mix(colSum, vec3(0.030, 0.024, 0.017), puddle * 0.85);
 float groundRough = mix(mix(0.72 + 0.28 * nrSum.z, 0.42, wetness * 0.8), 0.04, puddle);
+
+if (uSnow > 0.0) {
+  float snow = lies * smoothstep(0.22, 0.62, uSnow - worn + (n3 - 0.5) * 0.3 - (nrSum.z - 0.9) * 0.25);
+  float packed = onTrail * (0.35 + 0.65 * rut);
+  colSum = mix(colSum, SNOW * mix(0.94 + 0.1 * n2, 0.8, packed * 0.8), snow);
+  wetness *= 1.0 - snow;
+  puddle *= 1.0 - snow;
+  groundRough = mix(groundRough, mix(0.82, 0.55, packed), snow);
+  // Soft dunes and footprints instead of the stones below.
+  vec2 e = vec2(0.09, 0.0);
+  #define DUNES(p) (vnoise((p) * 0.9) * 0.34 + vnoise((p) * 3.1 + 5.0) * 0.11)
+  if (relief) {
+    float here = DUNES(xz);
+    vec2 lean = vec2(here - DUNES(xz + e.xy), here - DUNES(xz + e.yx)) / e.x;
+    nrSum = mix(nrSum, vec3(lean.x, -lean.y, 0.9) * mix(1.0, 0.7, packed), snow);
+  }
+}
 diffuseColor.rgb = colSum;
 `
 
@@ -147,6 +178,7 @@ const FRAGMENT_NORMAL = /* glsl */ `
 {
   float strength = 1.15 * smoothstep(60.0, 22.0, length(vViewPosition)) * (1.0 - puddle * 0.97);
   vec3 g = normalize(slopeN + vec3(nrSum.x, 0.0, -nrSum.y) * strength);
+  if (uRain > 0.0 && puddle > 0.05 && relief) { vec2 r = rings(xz * 4.5, uTime) * puddle * uRain * 0.35; g = normalize(g + vec3(r.x, 0.0, r.y)); }
   normal = normalize((viewMatrix * vec4(g, 0.0)).xyz);
 }
 `
