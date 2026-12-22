@@ -282,7 +282,7 @@ export class Stage {
 
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     this.terrain!.update(camera.position)
-    this.forest!.update(camera, this.frustum, c)
+    this.forest!.update(camera, this.frustum, c, this.rig.showroom ? this.pos : null)
     this.undergrowth!.update(camera, this.frustum)
   }
 

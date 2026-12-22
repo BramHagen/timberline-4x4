@@ -97,7 +97,8 @@ svg { width: 1.4em; height: 1.4em; display: block; }
 .dash { right: max(20px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); padding: 8px 18px 14px; width: 226px; }
 .dash .speed { display: flex; align-items: baseline; justify-content: space-between; }
 .dash .speed b { font-size: 62px; font-weight: 750; line-height: 1; letter-spacing: -0.03em; }
-.dash .speed span { color: var(--soft); font-size: 16px; }
+.dash .speed span { color: var(--soft); font-size: 16px; white-space: nowrap; }
+.touch .gear { display: none; }
 .hurt { display: flex; justify-content: space-between; font-size: 15px; margin-top: 4px; }
 .hurt b { font-weight: 700; }
 .bar { height: 11px; background: #dfe1d8; margin-top: 3px; position: relative; }
@@ -174,6 +175,11 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .stat { grid-template-columns: 96px 1fr; }
   .go { width: 150px; min-height: 150px; font-size: 30px; }
 }
+@media (max-height: 820px) and (min-aspect-ratio: 1/1) {
+  .sheet { padding: 14px 22px; gap: 8px; }
+  .sheet .map { width: min(var(--map), calc(100dvh - 350px)); }
+  .sheet h1 { font-size: 30px; white-space: nowrap; }
+}
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
   body { font-size: 15px; }
   .menu { --map: 0px; }
@@ -204,7 +210,8 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .sheet .routes { order: 1; margin: 0; } .sheet .map { order: 2; }
   .blurb { display: none; } .garage > div { padding: 12px 16px; } .paints { margin-top: 10px; }
   .mini { width: 124px; } .dash { width: 196px; } .dash .speed b { font-size: 48px; }
-  .touch .dash { bottom: 156px; }
+  .touch .dash { bottom: 232px; }
+  .pads div:last-child { flex-direction: column-reverse; } .pads div:last-child button { width: 104px; } .pads .stop { height: 72px; }
   .result { margin: auto; } .result .total b { font-size: 48px; }
   .clock { min-width: 0; padding: 6px 12px; } .clock b { font-size: 27px; }
   .goal { left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; top: 74px; grid-template-columns: 42px auto; padding-right: 12px; }

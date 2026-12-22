@@ -17,7 +17,7 @@ export class Hud {
   private readonly goal = h('b')
   private readonly distance = h('span')
   private readonly speed = h('b')
-  private readonly gear = h('span')
+  private readonly gear = h('span.gear')
   private readonly hurt = h('b')
   private readonly bar = h('i')
   private readonly dash: HTMLElement
@@ -40,7 +40,7 @@ export class Hud {
     this.arrow.setAttribute('aria-hidden', 'true')
     this.arrow.innerHTML = '<path d="M12 1l8.5 20L12 16.5 3.5 21z"/>'
     this.dial.append(this.arrow)
-    this.dash = h('div.card.dash', null, h('div.speed', null, this.speed, this.gear), h('div.hurt', null, h('span', null, 'Damage'), this.hurt), h('div.bar', null, this.bar))
+    this.dash = h('div.card.dash', null, h('div.speed', null, this.speed, h('span', null, 'km/h', this.gear)), h('div.hurt', null, h('span', null, 'Damage'), this.hurt), h('div.bar', null, this.bar))
     this.lesson = h(
       'div.card.lesson', null,
       ...([[['W', 'S'], 'gas and brake'], [['A', 'D'], 'steer'], [['Space'], 'handbrake'], [['R'], 'back on the trail'], [['C'], 'camera']] as [string[], string][]).map(([keys, what]) =>
@@ -152,7 +152,7 @@ export class Hud {
     setText(this.distance, `${away < 100 ? Math.round(away) : Math.round(away / 10) * 10} m`)
 
     setText(this.speed, String(Math.round(Math.abs(car.speed) * 3.6)))
-    setText(this.gear, car.speed < -0.8 ? 'km/h, reverse' : `km/h, gear ${car.gear}`)
+    setText(this.gear, car.speed < -0.8 ? ', reverse' : `, gear ${car.gear}`)
     setText(this.hurt, `${Math.min(100, Math.round(car.damage))}%`)
     this.bar.style.transform = `scaleX(${clamp(car.damage / 100, 0, 1)})`
     this.dash.classList.toggle('bad', car.damage >= 60)

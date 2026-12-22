@@ -70,7 +70,7 @@ void main() {
     const i = this.next
     this.next = (this.next + 1) % MAX
     this.place.set([x, y, z, size], i * 4)
-    this.look.set([alpha, Math.random() * 6.28, kind === 'dust' || kind === 'smoke' ? 1 : kind === 'water' ? 0.6 : 0, Math.random()], i * 4)
+    this.look.set([alpha, Math.random() * 6.28, kind === 'mud' || kind === 'chip' ? 0 : 1, Math.random()], i * 4)
     this.tone.set(tone, i * 3)
     this.v.set([vx, vy, vz], i * 3)
     this.life.set([seconds, seconds, alpha, kind === 'dust' ? 0 : kind === 'smoke' ? 1 : kind === 'water' ? 2 : 3], i * 4)
@@ -99,8 +99,8 @@ void main() {
       this.place[l] += this.v[v] * dt
       this.place[l + 1] += this.v[v + 1] * dt
       this.place[l + 2] += this.v[v + 2] * dt
-      if (!heavy) this.place[l + 3] += dt * (kind === 1 ? 1.1 : 1.5)
-      this.look[l] = this.life[l + 2] * (heavy ? Math.min(1, t * 3) : t * t * Math.min(1, (1 - t) * 8 + 0.2))
+      if (kind < 3) this.place[l + 3] += dt * (kind === 0 ? 1.5 : kind === 1 ? 1.1 : 1.8)
+      this.look[l] = this.life[l + 2] * (kind === 3 ? Math.min(1, t * 3) : kind === 2 ? t : t * t * Math.min(1, (1 - t) * 8 + 0.2))
     }
     for (const name of ['iPlace', 'iLook', 'iTone']) this.geometry.attributes[name].needsUpdate = true
   }
@@ -232,8 +232,10 @@ export class Effects {
       if (w.surface === 'water') {
         if (speed < 0.8) continue
         const s = Math.min(1, speed / 9)
-        for (let k = 0; k < 3; k++)
-          this.particles.emit('water', x + j(), WATER_LEVEL + 0.05, z + j(), v.x * 0.45 + j() * 9 * s, 1 + Math.random() * 3.6 * s, v.z * 0.45 + j() * 9 * s, 0.1 + Math.random() * 0.3 * s, [0.62, 0.67, 0.66], 0.42, 0.8)
+        // Spray: a few torn white sheets, and many small drops that fly further.
+        this.particles.emit('water', x + j(), WATER_LEVEL + 0.1, z + j(), v.x * 0.5 + j() * 7 * s, 1 + Math.random() * 2.6 * s, v.z * 0.5 + j() * 7 * s, 0.25 + Math.random() * 0.45 * s, [0.72, 0.77, 0.76], 0.5 * s, 0.6)
+        for (let k = 0; k < 4; k++)
+          this.particles.emit('chip', x + j(), WATER_LEVEL + 0.05, z + j(), v.x * 0.5 + j() * 13 * s, 1 + Math.random() * 4.6 * s, v.z * 0.5 + j() * 13 * s, 0.015 + Math.random() * 0.035, [0.7, 0.75, 0.75], 0.75, 0.8)
         continue
       }
       const effort = w.slip * 0.9 + (speed > 5 ? speed / 45 : 0)

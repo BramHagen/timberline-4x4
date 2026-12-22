@@ -43,6 +43,12 @@ try {
     await page.evaluate(() => { app.race.reset(); app.pilot = window.old })
     await page.waitForTimeout(400)
     await shot('reset')
+    await page.evaluate(() => { stage.car.damage = 100 })
+    await page.waitForFunction(() => app.race.phase === 'wrecked')
+    await page.waitForTimeout(900)
+    await shot('wreck')
+    await page.waitForFunction(() => app.race.phase === 'driving')
+    say({ afterWreck: await page.evaluate(() => ({ damage: stage.car.damage, wrecks: app.race.wrecks, next: app.race.next })) })
   }
   await page.keyboard.press('Escape')
   await page.waitForTimeout(700)

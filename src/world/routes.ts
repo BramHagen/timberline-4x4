@@ -150,7 +150,7 @@ export const ROUTES: RouteConfig[] = [
       fogSun: [0.85, 0.42, 0.3],
       fogDensity: 0.0062,
       mist: 0.9,
-      exposure: 1.15,
+      exposure: 1.3,
       night: 1,
       minElevation: 17,
     },

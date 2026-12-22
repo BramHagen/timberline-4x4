@@ -220,7 +220,7 @@ diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.05, 0.85, vFar.y);`,
   }
 
   /** Picks which trees to draw, and how detailed. Cheap enough to run whenever the view changes a little. */
-  update(camera: THREE.PerspectiveCamera, frustum: THREE.Frustum, focus: THREE.Vector3) {
+  update(camera: THREE.PerspectiveCamera, frustum: THREE.Frustum, focus: THREE.Vector3, subject: THREE.Vector3 | null) {
     const eye = camera.position
     camera.getWorldDirection(dir)
     if (eye.distanceToSquared(this.lastEye) < 0.6 && dir.dot(this.lastDir) > 0.9995) return
@@ -230,7 +230,17 @@ diffuseColor.rgb *= 0.42 + 0.58 * smoothstep(0.05, 0.85, vFar.y);`,
     const list = this.world.trees
     for (const k of this.kinds) for (const b of [k.near[0], k.mid[0], k.shade[0]]) b.begin()
     this.far.begin()
+    // While showing the car, leave out trees that stand between it and the camera.
+    const sx = subject ? subject.x - eye.x : 0
+    const sz = subject ? subject.z - eye.z : 0
+    const reach = Math.hypot(sx, sz)
     this.grid.visit(eye, frustum, q.treeFar, (i, d) => {
+      if (subject && d < reach + 3) {
+        const tx = list[i + F.x] - eye.x
+        const tz = list[i + F.z] - eye.z
+        const t = Math.min(1, Math.max(0, (tx * sx + tz * sz) / (reach * reach)))
+        if (Math.hypot(tx - sx * t, tz - sz * t) < 4.6) return
+      }
       const k = this.kinds[list[i + F.kind]]
       if (d < q.treeNear + 3) k.near[0].push(list, i)
       if (d > q.treeNear - 5 && d < q.treeMid + 4) k.mid[0].push(list, i)

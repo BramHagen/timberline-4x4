@@ -27,7 +27,7 @@ varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tDepth; uniform ve
 void main() {
   float sky = step(0.99999, texture2D(tDepth, vUv).r);
   vec2 d = (vUv - uSun) * vec2(uAspect, 1.0);
-  float near = exp(-dot(d, d) * 5.0);
+  float near = exp(-dot(d, d) * 8.0);
   gl_FragColor = vec4(min(texture2D(tScene, vUv).rgb, vec3(6.0)) * sky * near, 1.0);
 }`,
     { tScene: { value: null }, tDepth: { value: null }, uSun: { value: new THREE.Vector2() }, uAspect: { value: 1 } },
@@ -164,7 +164,7 @@ void main() {
     if (q.rays) {
       p.copy(camera.position).addScaledVector(sun, 1000).project(camera)
       const facing = camera.getWorldDirection(d).dot(sun)
-      rays = Math.max(0, Math.min(1, (facing - 0.1) * 2.0)) * 0.2
+      rays = Math.max(0, Math.min(1, (facing - 0.1) * 2.0)) * 0.11
       if (rays > 0) {
         const at = new THREE.Vector2(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
         this.run(this.mask, this.raysA, { tScene: this.scene.texture, tDepth: this.scene.depthTexture, uSun: at, uAspect: this.w / this.h })

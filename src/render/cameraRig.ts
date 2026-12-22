@@ -50,7 +50,7 @@ export class CameraRig {
       const a = heading + this.side + Math.sin(this.orbit) * 0.32
       const length = spec.body.front - spec.body.rear
       const wide = Math.tan((40 * Math.PI) / 360) * camera.aspect
-      const back = Math.max(5.6, (length * 0.72) / (wide * this.room) + 1.2)
+      const back = Math.max(5.6, (length * 0.8) / (wide * this.room) + 1.2)
       camera.position.set(pos.x + Math.sin(a) * back, pos.y + 1.5, pos.z + Math.cos(a) * back)
       if (world) camera.position.y = Math.max(camera.position.y, heightAt(world.heights, camera.position.x, camera.position.z) + 0.75)
       camera.fov = 40

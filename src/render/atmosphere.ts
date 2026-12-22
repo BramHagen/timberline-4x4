@@ -65,7 +65,7 @@ export const installAtmosphere = () => {
     float x = dot(-toLamp, side);
     float y = dot(-toLamp, cross(uHeadDir, side));
     float beam = exp(-(pow(abs(x) - 0.09, 2.0) * 26.0 + y * y * 60.0)) + 0.30 * exp(-(x * x * 4.0 + y * y * 14.0));
-    return vec3(1.0, 0.92, 0.78) * uHeadPower * 26.0 * beam / (1.0 + d * d * 0.02) * smoothstep(0.3, 0.55, ahead) * smoothstep(0.0, 1.5, d);
+    return vec3(1.0, 0.92, 0.78) * uHeadPower * 42.0 * beam / (1.0 + d * d * 0.02) * smoothstep(0.3, 0.55, ahead) * smoothstep(0.0, 1.5, d);
   }
 
   vec4 groundLight(vec2 xz) { return texture2D(uGroundMap, (xz + 512.5) / 1025.0); }
