@@ -12,6 +12,8 @@ const open = (d: HTMLDialogElement, onclose: () => void) => {
     onclose()
   })
   d.showModal()
+  // The focused button may be at the bottom; start reading at the top.
+  d.scrollTop = 0
   return d
 }
 

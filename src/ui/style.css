@@ -81,6 +81,7 @@ svg { width: 1.4em; height: 1.4em; display: block; }
 /* -------------------------------------------------------------------- hud */
 .hud { position: fixed; inset: 0; pointer-events: none; padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .hud.dusk { --paper: #dcdcd2; --line: #b0b3a8; }
+.hud.dusk .bar { background: #b9bcb0; }
 .hud .card { background: var(--paper); position: absolute; }
 .clock { top: max(18px, env(safe-area-inset-top)); left: max(20px, env(safe-area-inset-left)); padding: 8px 16px 9px; min-width: 156px; }
 .clock b { font-size: 38px; font-weight: 750; line-height: 1; display: block; letter-spacing: -0.02em; }
@@ -200,6 +201,10 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .menu { display: flex; flex-direction: column; } .garage { order: -1; }
   .tools { position: fixed; top: 14px; right: 14px; }
   .route small.more { display: none; }
+  .sheet .routes { order: 1; margin: 0; } .sheet .map { order: 2; }
+  .blurb { display: none; } .garage > div { padding: 12px 16px; } .paints { margin-top: 10px; }
+  .mini { width: 124px; } .dash { width: 196px; } .dash .speed b { font-size: 48px; }
+  .touch .dash { bottom: 156px; }
   .result { margin: auto; } .result .total b { font-size: 48px; }
   .clock { min-width: 0; padding: 6px 12px; } .clock b { font-size: 27px; }
   .goal { left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; top: 74px; grid-template-columns: 42px auto; padding-right: 12px; }

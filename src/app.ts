@@ -270,7 +270,7 @@ export class App {
     this.hud.hide()
     this.stage.rig.showroom = true
     const wide = innerWidth > innerHeight
-    Object.assign(this.stage.rig, { shiftX: wide ? -0.42 : 0, shiftY: 0, room: wide ? 0.56 : 0.95, side: 0.75 })
+    Object.assign(this.stage.rig, { shiftX: wide ? -0.42 : 0, shiftY: 0, room: wide ? 0.56 : 1.6, side: 0.75 })
     this.show(showResult(cfg, r, before, { again: () => this.again(), menu: () => this.toMenu() }), true)
   }
 
@@ -412,7 +412,7 @@ export class App {
     if (innerWidth <= innerHeight) {
       rig.shiftX = 0
       rig.shiftY = 0.62
-      rig.room = 0.95
+      rig.room = 1.75
       return
     }
     const middle = (sheet.right + innerWidth) / 2

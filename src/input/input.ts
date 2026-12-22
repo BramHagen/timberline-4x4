@@ -19,8 +19,8 @@ export class Input {
   onAction: (a: Action) => boolean = () => false
   /** Set by the on-screen buttons. */
   readonly touch = { left: false, right: false, gas: false, brake: false }
-  /** Becomes true once someone touches the screen. */
-  usesTouch = false
+  /** Shows the buttons on the screen. Follows whatever you used last. */
+  usesTouch = matchMedia('(pointer: coarse)').matches
   usesPad = false
   private readonly down = new Set<string>()
   private readonly padDown = new Set<number>()
@@ -34,6 +34,7 @@ export class Input {
       if (action && !e.repeat && this.onAction(action)) e.preventDefault()
       if (!KEYS[e.code]) return
       if (this.enabled) e.preventDefault()
+      this.usesTouch = false
       this.down.add(KEYS[e.code])
     })
     addEventListener('keyup', (e) => KEYS[e.code] && this.down.delete(KEYS[e.code]))
