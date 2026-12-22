@@ -1,0 +1,27 @@
+{
+  "name": "timberline-4x4",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A realistic off-road driving game in the browser: take a 4x4 through the forest from checkpoint to checkpoint without wrecking it.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource-variable/national-park": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^4.1.12"
+  }
+}
