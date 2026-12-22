@@ -15,7 +15,7 @@ try {
     // A best run already exists, so the messages at the controls are the long version.
     await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, quality: 'low', taught: true, best: { [route]: { time: 150, splits: Array.from({ length: 11 }, (_, i) => 13 * (i + 1)), vehicle: 'warden' } } })), process.env.ROUTE ?? 'morning-loop')
     await page.goto(`${base}?dev`)
-    await page.waitForFunction(() => window.ready, null, { timeout: 40000 })
+    await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
     await page.waitForTimeout(700)
     await shot('menu')
     await page.tap('.tools button')
