@@ -6,9 +6,9 @@ import { loadSave, storeSave } from './game/save'
 import { VEHICLES } from './game/vehicles'
 import { Input, type Action } from './input/input'
 import { initPhysics, STEP } from './physics/physics'
-import { loadAssets, onLoadProgress } from './render/assets'
+import { loadAssets, loadSky, onLoadProgress } from './render/assets'
 import { VIEWS } from './render/cameraRig'
-import { CarView } from './render/carView'
+import { CarView, loadCar } from './render/carView'
 import { Stage } from './render/stage'
 import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type SettingsEvents } from './ui/dialogs'
 import { Hud } from './ui/hud'
@@ -80,7 +80,10 @@ export class App {
     const legs = [...document.querySelectorAll<SVGPathElement>('#boot .leg')]
     const progress = (p: number) => legs.forEach((l, i) => (l.style.strokeDashoffset = String(1 - clamp(p * legs.length - i, 0, 1))))
     onLoadProgress((p) => progress(p * 0.55))
+    // Everything the first screen needs starts at once. Errors show up where the result is used.
     void worldFor(this.menu.route)
+    loadSky(this.menu.route.sky.id).catch(() => {})
+    loadCar(this.menu.vehicle).catch(() => {})
     const [assets] = await Promise.all([loadAssets(this.stage.renderer), initPhysics(), document.fonts.load('800 40px "National Park Variable"'), document.fonts.load('700 20px "National Park Variable"')])
     onLoadProgress(() => {})
     this.stage.assets = assets

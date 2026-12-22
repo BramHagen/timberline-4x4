@@ -105,4 +105,14 @@ export const loadAssets = async (renderer: THREE.WebGLRenderer): Promise<Assets>
   return { ground, groundNormal, boughs, undergrowth, bark: [bark0, bark1], barkNormal: [bark0n, bark1n], planks, planksNormal, rocks, wood }
 }
 
-export const loadSky = (id: string) => track(texture(`sky/${id}.jpg`, false))
+const skies = new Map<string, Promise<THREE.Texture>>()
+/** Kept, so it can be asked for early and used again. */
+export const loadSky = (id: string) => {
+  let found = skies.get(id)
+  if (!found) {
+    found = track(texture(`sky/${id}.jpg`, false))
+    found.catch(() => skies.delete(id))
+    skies.set(id, found)
+  }
+  return found
+}
