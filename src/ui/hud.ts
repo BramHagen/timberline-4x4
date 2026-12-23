@@ -215,7 +215,8 @@ export class Hud {
     const size = Math.round(mini.clientWidth * Math.min(2, devicePixelRatio))
     if (!size) return
     if (mini.width !== size) mini.width = mini.height = size
-    const g = mini.getContext('2d')!
+    // Without the graphics chip, which is busy with the forest. For a picture this small that is no work.
+    const g = mini.getContext('2d', { willReadFrequently: true })!
     // Without a trail you have to look further ahead.
     const metres = this.wild ? 300 : 210
     const zoom = size / (metres * map.scale)

@@ -26,11 +26,14 @@ export const routeMap = (world: World, sheet: Sheet): RouteMap => {
   return { ...sheet, world, x: (wx) => base.width / 2 - (wx - cx) * scale, y: (wz) => base.width / 2 - (wz - cz) * scale }
 }
 
-/** A canvas that also works outside the page, on another thread. */
+/**
+ * A canvas that also works outside the page, on another thread. It stays in normal memory: when the graphics
+ * chip loses its memory, a picture in there is empty for good, and the map with it.
+ */
 const canvas = (size: number) => {
   const c = typeof document === 'undefined' ? new OffscreenCanvas(size, size) : document.createElement('canvas')
   c.width = c.height = size
-  return { c, g: c.getContext('2d') as CanvasRenderingContext2D }
+  return { c, g: c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D }
 }
 
 /** Lines of equal height, found cell by cell on a grid of `step` metres. */
