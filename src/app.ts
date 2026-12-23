@@ -1,6 +1,7 @@
 import { Sound } from './audio/sound'
 import { clamp } from './core/math'
 import { Autopilot } from './game/autopilot'
+import { Board, ONLINE, type Champion, type Outcome } from './game/board'
 import { loadGhost, Recorder, storeGhost, type Ghost } from './game/ghost'
 import { goldsInAll, wonBetween, type Logbook, type Prize } from './game/medals'
 import { COUNTDOWN, Race, RESET_PENALTY, unharmed, type Result } from './game/race'
@@ -13,6 +14,7 @@ import { VIEWS } from './render/cameraRig'
 import { CarView, loadCar } from './render/carView'
 import { Stage } from './render/stage'
 import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type SettingsEvents } from './ui/dialogs'
+import { showBoard } from './ui/board'
 import { ownTouch } from './ui/dom'
 import { Hud } from './ui/hud'
 import { FONT, mapFor, Menu } from './ui/menu'
@@ -44,6 +46,9 @@ export class App {
   pilot: Autopilot | null = null
   /** Your best drive with this car on this route, as far as it was written down. */
   private ghost: Ghost | null = null
+  /** The number one of the leaderboard with this car on this route, if you want to race against that. */
+  private rival: Champion | null = null
+  readonly board: Board | null = ONLINE ? new Board() : null
   private recorder: Recorder | null = null
   private readonly menu: Menu
   private readonly hud: Hud
@@ -81,7 +86,8 @@ export class App {
         this.stage.carView?.setPaint(paint)
       },
       drive: () => void this.drive(),
-      settings: () => this.show(showSettings(this.save, this.settings, () => (this.dialog = null))),
+      settings: () => this.show(showSettings(this.save, this.board !== null, this.settings, () => (this.dialog = null))),
+      board: this.board ? () => this.show(showBoard(this.board!, this.save, { car: this.menu.vehicle, route: this.menu.route }, () => this.send(), () => (this.dialog = null))) : undefined,
       help: () => this.show(showHelp(this.input.usesTouch, () => (this.dialog = null))),
     })
     document.getElementById('ui')!.append(this.menu.root, this.hud.root)
@@ -110,6 +116,8 @@ export class App {
     })
     await this.showRoute()
     await this.prepareMaps()
+    // Times from when there was no connection.
+    this.send()
   }
 
   /** What every route needs. Only once. */
@@ -233,10 +241,27 @@ export class App {
     this.placeLoader()
   }
 
-  private haunt(ghost: Ghost | null) {
+  private haunt(ghost: Ghost | null, rival: Champion | null = null) {
     this.ghost = ghost
-    const { carView } = this.stage
-    if (carView) carView.ghost.run = this.save.ghost ? ghost : null
+    this.rival = rival
+    const { save, stage: { carView } } = this
+    if (carView) carView.ghost.run = save.ghost === 'off' ? null : save.ghost === 'first' && rival ? rival.ghost : ghost
+  }
+
+  /** Asks the leaderboard for its number one. That may take a moment, and until then you race against yourself. */
+  private async challenge() {
+    const { race, board, save } = this
+    if (!race || !board || save.ghost !== 'first' || this.rival) return
+    const rival = await board.champion(race.car.spec.id, race.world.cfg.id)
+    // Meanwhile you can have stopped, or changed your mind. And the number one can be you.
+    if (!rival || this.race !== race || race.phase === 'finished' || save.ghost !== 'first' || rival.id === board.id) return
+    this.haunt(this.ghost, rival)
+    this.hud.meet(rival.name, rival.ghost.time)
+  }
+
+  /** Sends what the leaderboard does not have yet, if you joined. */
+  private send(...driven: [run?: { car: string; route: string }, tell?: (o: Outcome) => void]) {
+    this.board?.sync((car) => this.save.paint[car] ?? 0, ...driven)
   }
 
   private freshCar() {
@@ -305,6 +330,7 @@ export class App {
     })
     this.recorder = new Recorder(this.race)
     this.haunt(loadGhost(stage.car!.spec.id, cfg.id))
+    void this.challenge()
     props!.setNext(0, this.race.total)
     hud.start(map, save.best[stage.car!.spec.id]?.[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
     save.taught = true
@@ -328,7 +354,8 @@ export class App {
     if (cfg.difficulty === 'Hard' && unharmed(r) && !clean.includes(car.id)) clean.push(car.id)
     this.keep()
     // Best times from before there were ghosts have none, so then any run is better than nothing.
-    const ghost = !this.ghost || r.time < this.ghost.time ? this.recorder!.finish(r.time) : null
+    // The leaderboard is for people: what the computer drives is not written down, except while working on the game.
+    const ghost = (!this.pilot || import.meta.env.DEV) && (!this.ghost || r.time < this.ghost.time) ? this.recorder!.finish(r.time, this.save.paint[car.id] ?? 0) : null
     if (ghost) storeGhost(car.id, cfg.id, ghost)
     this.stage.props!.touch(0, this.stage.time)
     this.sound.finish(r.medal !== null)
@@ -340,7 +367,12 @@ export class App {
     this.stage.rig.showroom = true
     this.stage.rig.side = 0.75
     const news = { newGold: goldsInAll(this.save) > goldsInAll(had), won: wonBetween(had, this.save) }
-    this.show(showResult({ route: cfg, car, result: r, before, log: this.save, ...news }, { again: () => this.again(), menu: (prize) => this.toMenu(prize) }), true)
+    this.show(showResult({ route: cfg, car, result: r, before, log: this.save, board: this.board, ...news }, {
+      again: () => this.again(),
+      menu: (prize) => this.toMenu(prize),
+      send: (tell) => this.send({ car: car.id, route: cfg.id }, tell),
+      top: () => void showBoard(this.board!, this.save, { car, route: cfg }, () => this.send()),
+    }), true)
   }
 
   private again() {
@@ -354,7 +386,7 @@ export class App {
     this.input.enabled = false
     this.sound.setQuiet(true)
     this.show(
-      showPause(this.save, this.stage.carView!.lights, this.loaded!.wild === true, {
+      showPause(this.save, this.board !== null, this.stage.carView!.lights, this.loaded!.wild === true, {
         ...this.settings,
         lights: (on) => {
           this.stage.carView!.lights = on
@@ -412,11 +444,12 @@ export class App {
       this.save.view = this.stage.rig.view = v
       this.keep()
     },
-    ghost: (on) => {
-      this.save.ghost = on
+    ghost: (who) => {
+      this.save.ghost = who
       this.keep()
       this.sound.click()
-      this.haunt(this.ghost)
+      this.haunt(this.ghost, this.rival)
+      void this.challenge()
     },
   }
 

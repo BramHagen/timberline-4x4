@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   base: './',
   // Some tests drive a whole route; a busy or slow computer needs more than the usual 5 seconds.
-  test: { testTimeout: 40000, hookTimeout: 40000 },
+  // The leaderboard in /server has its own tests.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 40000, hookTimeout: 40000 },
   build: { target: 'es2022', chunkSizeWarningLimit: 6000 },
 })

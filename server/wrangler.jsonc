@@ -1,0 +1,19 @@
+// Cloudflare's settings for the leaderboard. See README.md.
+{
+  "name": "board",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  // Websites that may use it.
+  "vars": { "ORIGINS": "https://bramhagen.github.io" },
+  "d1_databases": [{ "binding": "DB", "database_name": "timberline-4x4", "database_id": "2ce87393-b131-4ad3-a2f5-820f3b3eb377", "migrations_dir": "migrations" }],
+  // Per minute and per internet address.
+  "ratelimits": [
+    { "name": "RUNS", "namespace_id": "4401", "simple": { "limit": 60, "period": 60 } },
+    { "name": "NAMES", "namespace_id": "4402", "simple": { "limit": 10, "period": 60 } }
+  ],
+  // Keeps the reasons of refused runs for a few days.
+  "observability": { "enabled": true }
+}

@@ -16,6 +16,19 @@ export const h = <T extends HTMLElement = HTMLElement>(tag: string, props?: Prop
   return el
 }
 
+/** Shows a window over everything else. */
+export const open = (d: HTMLDialogElement, onclose: () => void = () => {}) => {
+  document.body.append(d)
+  d.addEventListener('close', () => {
+    d.remove()
+    onclose()
+  })
+  d.showModal()
+  // The focused button may be at the bottom; start reading at the top.
+  d.scrollTop = 0
+  return d
+}
+
 /** An iPhone zooms in or shows its magnifier on quick taps, whatever the styles say. This stops that; pointer events still arrive, clicks do not. */
 export const ownTouch = (el: HTMLElement) => el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
 

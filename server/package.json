@@ -1,0 +1,19 @@
+{
+  "name": "timberline-4x4-leaderboard",
+  "private": true,
+  "type": "module",
+  "description": "The leaderboard of Timberline 4x4: a small Cloudflare Worker with a D1 database.",
+  "scripts": {
+    "login": "wrangler login",
+    "courses": "node tools/courses.mjs",
+    "test": "tsc --noEmit -p . && vitest run",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8787 --var ORIGINS:*",
+    "deploy": "npm run courses && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "people": "node tools/people.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.27.3",
+    "wrangler": "4.86.0"
+  }
+}

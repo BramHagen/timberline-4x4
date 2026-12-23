@@ -72,7 +72,7 @@ svg { width: 1.4em; height: 1.4em; display: block; }
 
 .tools { position: absolute; top: 20px; right: 22px; display: flex; gap: 10px; }
 .chip { background: var(--paper); padding: 9px 16px; font-weight: 650; min-height: 44px; transition: background .15s; }
-.chip:hover { background: var(--open); }
+.chip:hover { background: var(--open); } .chip .short { display: none; }
 .garage { align-self: end; margin: 0 22px 20px; background: var(--paper); display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(210px, 1fr) auto; justify-self: center; width: calc(100% - 44px); max-width: 960px; }
 .garage > div { padding: 16px 20px; }
 .who { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; margin: 0 -8px; }
@@ -85,11 +85,11 @@ svg { width: 1.4em; height: 1.4em; display: block; }
 .paints label { flex: 0 1 34px; aspect-ratio: 1; position: relative; cursor: pointer; }
 .paints input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; background: var(--c); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .paints input:checked { box-shadow: 0 0 0 3px var(--ink); }
-.paints .metal input { background: linear-gradient(135deg, #a96d0c, #ffd873 38%, #fff3c4 50%, #e9a825 62%, #a96d0c); }
-.paints .platinum input { background: linear-gradient(135deg, #5f7fa8, #cfe2f8 38%, #f6fbff 50%, #9dbde2 62%, #6484ad); }
-.paints .diamond input { background: conic-gradient(from 20deg at 50% 50%, #fff, #bfe6ff 12%, #e8d9ff 25%, #fff 33%, #9fd4f5 45%, #fff 58%, #ffe3f1 70%, #a9dcf7 84%, #fff); }
+.paints .metal input, .swatch.metal { background: linear-gradient(135deg, #a96d0c, #ffd873 38%, #fff3c4 50%, #e9a825 62%, #a96d0c); }
+.paints .platinum input, .swatch.platinum { background: linear-gradient(135deg, #5f7fa8, #cfe2f8 38%, #f6fbff 50%, #9dbde2 62%, #6484ad); }
+.paints .diamond input, .swatch.diamond { background: conic-gradient(from 20deg at 50% 50%, #fff, #bfe6ff 12%, #e8d9ff 25%, #fff 33%, #9fd4f5 45%, #fff 58%, #ffe3f1 70%, #a9dcf7 84%, #fff); }
 /* The patches of the real paint, small. */
-.paints .camo input { background: radial-gradient(circle at 20% 25%, #33431f 26%, transparent 27%), radial-gradient(circle at 78% 70%, #4a3319 28%, transparent 29%), radial-gradient(circle at 75% 15%, #1d1f1a 18%, transparent 19%), radial-gradient(circle at 25% 85%, #1d1f1a 20%, transparent 21%), var(--c); }
+.paints .camo input, .swatch.camo { background: radial-gradient(circle at 20% 25%, #33431f 26%, transparent 27%), radial-gradient(circle at 78% 70%, #4a3319 28%, transparent 29%), radial-gradient(circle at 75% 15%, #1d1f1a 18%, transparent 19%), radial-gradient(circle at 25% 85%, #1d1f1a 20%, transparent 21%), var(--c); }
 .paints .matt svg, .paints .camo svg { color: #fff; }
 .paints svg { position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; pointer-events: none; }
 .tally { white-space: nowrap; } .tally .medal { margin: 0 4px 0 6px; vertical-align: -1px; }
@@ -221,6 +221,23 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 .result, dialog:has(> .stack:last-child) { padding-bottom: 0; } .result .splits { margin-bottom: 0; }
 .result .row, dialog > .stack:last-child { position: sticky; bottom: 0; background: var(--paper); padding: 14px 0 20px; }
 
+/* The leaderboard. A name is the only thing to type, and iPhones zoom in on letters smaller than 16 pixels. */
+.name, select { width: 100%; min-width: 0; min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 0; background: #fff; font-size: 17px; font-weight: 600; }
+.name { -webkit-user-select: text; user-select: text; } .name::placeholder { color: var(--soft); font-weight: 500; }
+.which { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
+.join { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 14px; } .join > p { grid-column: 1 / -1; } .join > .note { margin: 0; } .join .button { min-height: 48px; font-size: 17px; }
+.me { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-top: 14px; } .me strong { font-weight: 750; }
+.link { text-align: left; text-decoration: underline; text-underline-offset: 3px; font-weight: 650; min-height: 32px; } .link:hover { color: var(--course); }
+.top { list-style: none; padding: 0; margin: 14px 0 0; min-height: 232px; border-top: 2px solid var(--ink); transition: opacity .15s; } .top.old { opacity: .35; }
+.top li { display: grid; grid-template-columns: 38px 24px minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; min-height: 46px; padding: 0 8px 0 2px; border-bottom: 1px solid var(--line); }
+.top li.mine { background: var(--open); } .top .empty { display: block; padding: 20px 2px; border: 0; color: var(--soft); }
+.top b { font-weight: 700; } .top .place { text-align: center; color: var(--soft); }
+/* The three fastest get a ring, like a control on the map. */
+.top li:nth-child(-n + 3) .place { width: 34px; height: 34px; line-height: 28px; margin: 0 2px; border: 3px solid var(--course); border-radius: 50%; color: var(--ink); }
+.top .who-is { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .top .medal { margin: 0; }
+.swatch { display: block; width: 24px; height: 24px; background: var(--c); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.online { background: #f1f2ec; padding: 10px 14px; margin-top: 12px; min-height: 52px; } .online .join, .online .me { margin-top: 0; }
+
 /* ------------------------------------------------------- smaller screens */
 @media (max-width: 1180px) and (min-aspect-ratio: 1/1) {
   .menu { --map: min(40vw, calc(100dvh - 364px)); }
@@ -307,6 +324,21 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 @media (max-aspect-ratio: 1/1) and (max-height: 510px) {
   .garage .who p { display: none; } .garage > div { padding-block: 4px; }
   .menu { padding-top: 62px; }
+}
+/* Three buttons and the title share the top of an upright phone. */
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) { .chip .long { display: none; } .chip .short { display: inline; } }
+@media (max-aspect-ratio: 1/1) and (max-width: 400px) {
+  .tools { gap: 6px; } .chip { padding-inline: 9px; } .sheet h1 { font-size: min(23px, 5.5vw); }
+  .top li { grid-template-columns: 32px 20px minmax(0, 1fr) auto auto; gap: 0 7px; padding-right: 4px; } .swatch { width: 20px; height: 20px; } .top li:nth-child(-n + 3) .place { width: 32px; height: 32px; line-height: 26px; margin: 0; }
+  .which { gap: 8px; } select { padding: 8px 2px 8px 6px; }
+}
+/* Lying flat the list stands beside the buttons, and scrolls by itself. */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .board { width: min(760px, calc(100vw - 28px)); }
+  .board[open] { display: grid; grid-template-columns: minmax(210px, 5fr) 6fr; grid-template-rows: auto auto auto 1fr; gap: 0 20px; height: calc(100dvh - 28px); max-height: 460px; padding-bottom: 0; overflow: hidden; }
+  .board > .top { grid-area: 1 / 2 / -1 / 3; margin: 0 -8px 0 0; min-height: 0; border: 0; overflow-y: auto; padding-bottom: 12px; }
+  .board > .stack:last-child { align-self: end; padding: 8px 0 14px; } .board select { padding: 6px 2px 6px 8px; min-height: 42px; } .board .which { gap: 8px; } .board h2 { margin-bottom: 8px; }
+  .board .join, .board .me { margin-top: 10px; } .board .hint { display: none; } .board .name, .board .join .button { min-height: 42px; }
 }
 @media (max-width: 400px) { .splits td, .splits th { padding: 4px 7px; } }
 @media (max-width: 359px) { .paints { gap: 6px; } .splits { font-size: 14px; } .splits td, .splits th { padding: 4px 5px; } .touch .clock span { font-size: 12px; letter-spacing: -0.02em; } }

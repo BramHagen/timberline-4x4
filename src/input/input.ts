@@ -28,7 +28,8 @@ export class Input {
 
   constructor() {
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Someone who types a name is not driving.
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).matches?.('.name, select')) return
       const action = ACTIONS[e.code]
       // Without this, the Escape that opens the pause screen would close it again right away.
       if (action && !e.repeat && this.onAction(action)) e.preventDefault()

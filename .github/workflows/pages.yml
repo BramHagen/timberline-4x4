@@ -30,9 +30,27 @@ jobs:
         with:
           path: dist
 
+  # Only tests the leaderboard. It is published by hand, see server/README.md.
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - run: npm run courses
+        working-directory: server
+      - run: npm test
+        working-directory: server
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, server]
     runs-on: ubuntu-latest
     permissions:
       pages: write

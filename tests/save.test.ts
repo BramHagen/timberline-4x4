@@ -29,18 +29,21 @@ describe('the list of routes', () => {
 
 describe('saved data', () => {
   it('starts with sensible choices', () => {
-    expect(parseSave(null)).toMatchObject({ route: 'morning-loop', vehicle: 'warden', quality: 'medium', best: {}, clean: [], ghost: true, taught: false })
+    expect(parseSave(null)).toMatchObject({ route: 'morning-loop', vehicle: 'warden', quality: 'medium', best: {}, clean: [], ghost: 'mine', taught: false })
     expect(parseSave(null, true).quality).toBe('low')
   })
   it('comes back the way it was stored', () => {
     const s = parseSave(null)
-    Object.assign(s, { route: 'last-light', vehicle: 'drover', quality: 'high', volume: 0.2, view: 'hood', ghost: false, taught: true, paint: { drover: 2 }, clean: ['drover'], best: { warden: { 'morning-loop': { time: 140, splits } }, drover: { 'morning-loop': { time: 150, splits } } } })
+    Object.assign(s, { route: 'last-light', vehicle: 'drover', quality: 'high', volume: 0.2, view: 'hood', ghost: 'first', taught: true, paint: { drover: 2 }, clean: ['drover'], best: { warden: { 'morning-loop': { time: 140, splits } }, drover: { 'morning-loop': { time: 150, splits } } } })
     expect(parseSave(JSON.stringify(s))).toEqual(s)
   })
   it('survives nonsense', () => {
     for (const t of ['', '{', 'null', '5', '[]', '"x"']) expect(parseSave(t)).toEqual(parseSave(null))
     const odd = { route: 'moon', vehicle: 7, quality: 'ultra', volume: 9, view: 'x', paint: { warden: 99 }, clean: ['moon', 3], ghost: 'x', best: { warden: { 'morning-loop': { time: 100, splits: [1, 2] }, 'ridge-run': null }, meridian: null, moon: 3 } }
     expect(parseSave(JSON.stringify(odd))).toEqual({ ...parseSave(null), volume: 1 })
+  })
+  it('knows the ghost car from when it was only on or off', () => {
+    expect([true, false, 'off', 'first', 'moon'].map((ghost) => parseSave(JSON.stringify({ ghost })).ghost)).toEqual(['mine', 'off', 'off', 'first', 'mine'])
   })
   it('moves times from before every car had its own medals to the car that drove them', () => {
     const old = { route: 'ridge-run', vehicle: 'meridian', best: { 'morning-loop': { time: 140, splits, vehicle: 'drover' }, 'drizzle-loop': { time: 200, splits, vehicle: 'warden' }, 'first-snow': { time: 160, splits, vehicle: 'moon' } } }

@@ -4,6 +4,8 @@ import { EVERY_ROUTE, ROUTES } from '../world/routes'
 import { ownsCar, ownsPaint, ownsRoute, type Best, type Logbook } from './medals'
 import { VEHICLES } from './vehicles'
 
+export type GhostChoice = 'off' | 'mine' | 'first'
+
 export interface Save extends Logbook {
   route: string
   vehicle: string
@@ -13,8 +15,8 @@ export interface Save extends Logbook {
   /** 0 to 1. */
   volume: number
   view: View
-  /** Whether your best run drives along. */
-  ghost: boolean
+  /** Who drives along: nobody, your own best run, or the number one of the leaderboard. */
+  ghost: GhostChoice
   /** Whether the keys were explained already. */
   taught: boolean
 }
@@ -22,7 +24,7 @@ export interface Save extends Logbook {
 const KEY = 'timberline-4x4'
 
 const fresh = (small: boolean): Save => ({
-  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, clean: [], quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', ghost: true, taught: false,
+  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, clean: [], quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', ghost: 'mine', taught: false,
 })
 
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -40,7 +42,8 @@ export const parseSave = (text: string | null, small = false): Save => {
   if (['low', 'medium', 'high'].includes(raw.quality as string)) s.quality = raw.quality as QualityName
   if (['chase', 'far', 'hood'].includes(raw.view as string)) s.view = raw.view as View
   if (number(raw.volume)) s.volume = Math.min(1, Math.max(0, raw.volume))
-  s.ghost = raw.ghost !== false
+  // It used to be only on or off.
+  s.ghost = raw.ghost === false || raw.ghost === 'off' ? 'off' : raw.ghost === 'first' ? 'first' : 'mine'
   s.taught = raw.taught === true
   const all = (raw.best ?? {}) as Record<string, unknown>
   for (const r of EVERY_ROUTE) {

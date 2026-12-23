@@ -70,10 +70,10 @@ try {
     await shot('ahead')
     await toggle('Off')
     await page.waitForTimeout(200)
-    say('off: it is gone, also from the map', !(await ghost()).run && !(await page.evaluate(() => stage.carView.ghost.place)) && (await saved()).ghost === false)
-    await toggle('On')
+    say('off: it is gone, also from the map', !(await ghost()).run && !(await page.evaluate(() => stage.carView.ghost.place)) && (await saved()).ghost === 'off')
+    await toggle('My best')
     await page.waitForTimeout(200)
-    say('on: it is back', (await ghost()).run && (await saved()).ghost === true)
+    say('my best: it is back', (await ghost()).run && (await saved()).ghost === 'mine')
     const text = await finish(0.95)
     say('a faster drive becomes the new ghost', text.includes('faster than your best'), await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('ghost')).map((k) => localStorage.getItem(k).split('|')[0]).join()))
   } else if (part === 'night') {

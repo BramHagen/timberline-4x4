@@ -43,7 +43,8 @@ export class Hud {
   private hinting = false
   private skip = 0
   private wild = false
-  private greeted = true
+  /** What it says just after the start. */
+  private greeting: [string, string] | null = null
   private readonly rescueText = h('b')
   private readonly lessonText = h('span')
 
@@ -104,7 +105,7 @@ export class Hud {
     this.root.classList.toggle('dusk', dusk)
     this.lesson.hidden = !teach
     this.wild = map.world.cfg.wild === true
-    this.greeted = !this.wild
+    this.greeting = this.wild ? ['Find your own way', this.input.usesTouch ? 'There is no trail.' : 'There is no trail. The arrow points straight to the control.'] : null
     const back = this.wild ? 'a few metres back' : 'back on the trail'
     setText(this.lessonText, ` ${back}`)
     setText(this.rescueText, back[0].toUpperCase() + back.slice(1))
@@ -124,6 +125,11 @@ export class Hud {
   hide() {
     this.root.hidden = true
     Object.assign(this.input.touch, { left: false, right: false, gas: false, brake: false })
+  }
+
+  /** Tells whose ghost this is, as soon as the race is on. */
+  meet(name: string, time: number) {
+    this.greeting = [`Racing ${name}`, `who drove ${clockText(time)}`]
   }
 
   endLesson() {
@@ -185,9 +191,9 @@ export class Hud {
     this.dash.classList.toggle('bad', car.damage >= 60)
 
     const now = performance.now()
-    if (!this.greeted && race.time > 1.1) {
-      this.greeted = true
-      this.say('Find your own way', touch ? 'There is no trail.' : 'There is no trail. The arrow points straight to the control.', 3.5)
+    if (this.greeting && race.time > 1.1) {
+      this.say(...this.greeting, 3.5)
+      this.greeting = null
     }
     this.rescue.hidden = !touch || race.phase !== 'driving' || !(race.hint || this.lost === race.next)
     if (race.hint && !touch && !this.hinting && now > this.quietAt) {

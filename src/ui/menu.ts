@@ -20,6 +20,8 @@ export interface MenuEvents {
   drive(): void
   settings(): void
   help(): void
+  /** Only there if there is a leaderboard. */
+  board?(): void
 }
 
 /** The start screen: a map with the routes on the left, the car and its card on the right. */
@@ -49,7 +51,7 @@ export class Menu {
       'main.menu', { hidden: true },
       h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.frame', null, h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas)), this.about, h('div.trips', null, this.weather, this.routes)),
       this.garage,
-      h('nav.tools', null, h('button.chip', { onclick: () => on.help() }, 'How to drive'), h('button.chip', { onclick: () => on.settings() }, 'Settings')),
+      h('nav.tools', null, on.board ? h('button.chip', { onclick: () => on.board!() }, 'Top 100') : null, h('button.chip', { onclick: () => on.help() }, h('span.long', null, 'How to drive'), h('span.short', null, 'Help')), h('button.chip', { onclick: () => on.settings() }, 'Settings')),
     )
     this.showVehicle()
   }

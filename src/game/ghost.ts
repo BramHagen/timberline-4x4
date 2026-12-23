@@ -1,14 +1,14 @@
 import type { Race } from './race'
 
 /** Places written down per second. */
-const RATE = 10
+export const RATE = 10
 /** Numbers per place: x, y, z, the four of the rotation, and the front wheels. */
-const SIZE = 8
+export const SIZE = 8
 /** Steps of two centimetres reach to the edge of the map in sixteen bits. */
-const METRE = 50
-const UNIT = 32767
+export const METRE = 50
+export const UNIT = 32767
 /** Enough for the slowest drive with a medal. A car that stands still for an hour does not have to fill the memory. */
-const LONGEST = 1200 * RATE
+export const LONGEST = 1200 * RATE
 /** Browsers keep about five million characters per site. The medals have to fit as well, so the ghosts stop long before that. */
 const ROOM = 3_600_000
 const PREFIX = 'timberline-4x4-ghost'
@@ -27,7 +27,9 @@ export class Ghost {
   constructor(
     /** The time on the clock at the finish. */
     readonly time: number,
-    private readonly data: Int16Array,
+    readonly data: Int16Array,
+    /** Number of the paint it was driven with, if that was written down. */
+    readonly paint?: number,
   ) {}
 
   get length() {
@@ -64,11 +66,11 @@ export class Ghost {
     return btoa(text)
   }
 
-  static fromText(time: number, text: string): Ghost | null {
+  static fromText(time: number, text: string, paint?: number): Ghost | null {
     try {
       const raw = atob(text)
       if (!(time > 0) || !raw.length || raw.length % (SIZE * 2)) return null
-      return new Ghost(time, new Int16Array(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer))
+      return new Ghost(time, new Int16Array(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer), paint)
     } catch {
       return null
     }
@@ -98,8 +100,8 @@ export class Recorder {
   }
 
   /** The whole drive, or nothing if it took too long to keep. */
-  finish(time: number): Ghost | null {
-    return this.data.length / SIZE < LONGEST ? new Ghost(time, Int16Array.from(this.data)) : null
+  finish(time: number, paint?: number): Ghost | null {
+    return this.data.length / SIZE < LONGEST ? new Ghost(time, Int16Array.from(this.data), paint) : null
   }
 }
 
@@ -107,18 +109,31 @@ const keyOf = (car: string, route: string) => `${PREFIX}:${car}:${route}`
 
 export const loadGhost = (car: string, route: string): Ghost | null => {
   try {
-    const [time, , text] = (localStorage.getItem(keyOf(car, route)) ?? '').split('|')
-    return text ? Ghost.fromText(Number(time), text) : null
+    const [time, , text, paint] = (localStorage.getItem(keyOf(car, route)) ?? '').split('|')
+    return text ? Ghost.fromText(Number(time), text, paint ? Number(paint) : undefined) : null
   } catch {
     // See loadSave.
     return null
   }
 }
 
+/** The time of the ghost for every car and route that has one. */
+export const ghostTimes = (): { car: string; route: string; time: number }[] => {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(`${PREFIX}:`))
+      .map((k) => ({ car: k.split(':')[1], route: k.split(':')[2], time: parseFloat(localStorage.getItem(k)!) }))
+      .filter((g) => g.time > 0)
+  } catch {
+    // See loadSave.
+    return []
+  }
+}
+
 /** Keeps the ghost. When there are too many, the ones that were made longest ago go first. */
 export const storeGhost = (car: string, route: string, ghost: Ghost) => {
   const key = keyOf(car, route)
-  const text = `${ghost.time}|${Date.now()}|${ghost.toText()}`
+  const text = `${ghost.time}|${Date.now()}|${ghost.toText()}${ghost.paint === undefined ? '' : `|${ghost.paint}`}`
   try {
     const others = Object.keys(localStorage)
       .filter((k) => k.startsWith(PREFIX) && k !== key)

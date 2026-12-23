@@ -1,23 +1,13 @@
 import { goalsFor, goldsInAll, goldsWith, MEDALS, ownsCar, type Best, type Logbook, type Prize } from '../game/medals'
 import { clockText, gapText, unharmed, type Result } from '../game/race'
-import type { Save } from '../game/save'
+import type { GhostChoice, Save } from '../game/save'
 import { VEHICLES, type VehicleSpec } from '../game/vehicles'
 import { VIEWS } from '../render/cameraRig'
 import type { QualityName } from '../render/quality'
 import { ROUTES, type RouteConfig } from '../world/routes'
-import { h } from './dom'
-
-const open = (d: HTMLDialogElement, onclose: () => void) => {
-  document.body.append(d)
-  d.addEventListener('close', () => {
-    d.remove()
-    onclose()
-  })
-  d.showModal()
-  // The focused button may be at the bottom; start reading at the top.
-  d.scrollTop = 0
-  return d
-}
+import type { Board, Outcome } from '../game/board'
+import { boardLine } from './board'
+import { h, open } from './dom'
 
 const pick = <T extends string>(title: string, name: string, options: [T, string][], value: T, set: (v: T) => void, note = '') =>
   h(
@@ -30,23 +20,26 @@ export interface SettingsEvents {
   quality(q: QualityName): void
   volume(v: number): void
   view(v: Save['view']): void
-  ghost(on: boolean): void
+  ghost(who: GhostChoice): void
 }
 
 export const VIEW_NAMES: Record<(typeof VIEWS)[number], string> = { chase: 'Close', far: 'Far', hood: 'Bonnet' }
 
-const settingsForm = (save: Save, on: SettingsEvents) => [
+const settingsForm = (save: Save, on: SettingsEvents, online: boolean) => [
   pick<QualityName>('Picture quality', 'quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], save.quality, on.quality, 'Pick Low if driving is not smooth. High is meant for a separate graphics card.'),
   h(
     'label.field', null, 'Sound',
     h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(save.volume), oninput: (e: Event) => on.volume(Number((e.target as HTMLInputElement).value)) }),
   ),
   pick('Camera', 'view', VIEWS.map((v) => [v, VIEW_NAMES[v]] as [Save['view'], string]), save.view, on.view),
-  pick('Ghost car', 'ghost', [['off', 'Off'], ['on', 'On']], save.ghost ? 'on' : 'off', (v) => on.ghost(v === 'on'), 'Your best run with this car drives along, see-through. You cannot hit it.'),
+  pick<GhostChoice>(
+    'Ghost car', 'ghost', [['off', 'Off'], ['mine', 'My best'], ...(online ? [['first', 'Number one'] as [GhostChoice, string]] : [])], !online && save.ghost === 'first' ? 'mine' : save.ghost, on.ghost,
+    `${online ? 'Your best run with this car, or the one that leads the Top 100,' : 'Your best run with this car'} drives along, see-through. You cannot hit it.`,
+  ),
 ]
 
-export const showSettings = (save: Save, on: SettingsEvents, closed: () => void) => {
-  const d = h<HTMLDialogElement>('dialog', { 'aria-label': 'Settings' }, h('h2', null, 'Settings'), ...settingsForm(save, on), h('div.stack', null, h('button.button', { onclick: () => d.close() }, 'Close')))
+export const showSettings = (save: Save, online: boolean, on: SettingsEvents, closed: () => void) => {
+  const d = h<HTMLDialogElement>('dialog', { 'aria-label': 'Settings' }, h('h2', null, 'Settings'), ...settingsForm(save, on, online), h('div.stack', null, h('button.button', { onclick: () => d.close() }, 'Close')))
   return open(d, closed)
 }
 
@@ -70,7 +63,7 @@ export const showHelp = (touch: boolean, closed: () => void) => {
   return open(d, closed)
 }
 
-export const showPause = (save: Save, lights: boolean, wild: boolean, on: SettingsEvents & { lights(v: boolean): void; resume(): void; reset(): void; restart(): void; menu(): void }) => {
+export const showPause = (save: Save, online: boolean, lights: boolean, wild: boolean, on: SettingsEvents & { lights(v: boolean): void; resume(): void; reset(): void; restart(): void; menu(): void }) => {
   let then: () => void = on.resume
   const leave = (next: () => void) => () => {
     then = next
@@ -79,7 +72,7 @@ export const showPause = (save: Save, lights: boolean, wild: boolean, on: Settin
   const d: HTMLDialogElement = h<HTMLDialogElement>(
     'dialog.paused', { 'aria-label': 'Paused' }, h('h2', null, 'Paused'),
     h('div.stack', null, h('button.button.main', { onclick: leave(on.resume), autofocus: true }, 'Keep driving'), h('button.button', { onclick: leave(on.reset) }, wild ? 'A few metres back, +5 s' : 'Back on the trail, +5 s'), h('button.button', { onclick: leave(on.restart) }, 'Restart route'), h('button.button', { onclick: leave(on.menu) }, 'Choose another route')),
-    h('div', null, pick('Headlights', 'lights', [['off', 'Off'], ['on', 'On']], lights ? 'on' : 'off', (v) => on.lights(v === 'on')), ...settingsForm(save, on)),
+    h('div', null, pick('Headlights', 'lights', [['off', 'Off'], ['on', 'On']], lights ? 'on' : 'off', (v) => on.lights(v === 'on')), ...settingsForm(save, on, online)),
   )
   return open(d, () => then())
 }
@@ -111,9 +104,11 @@ export interface Finish {
   /** The first gold on this route with this car. */
   newGold: boolean
   won: Prize[]
+  /** Nothing if there is no leaderboard. */
+  board: Board | null
 }
 
-export const showResult = ({ route, car, result: r, before, log, newGold, won }: Finish, on: { again(): void; menu(prize?: Prize): void }) => {
+export const showResult = ({ route, car, result: r, before, log, newGold, won, board }: Finish, on: { again(): void; menu(prize?: Prize): void; send(tell: (o: Outcome) => void): void; top(): void }) => {
   let then: () => void = () => on.menu(won[0])
   const leave = (next: () => void) => () => {
     then = next
@@ -134,6 +129,7 @@ export const showResult = ({ route, car, result: r, before, log, newGold, won }:
     ),
     h('p.note', null, `${care}${r.resets ? `, ${r.resets} ${r.resets === 1 ? 'reset' : 'resets'}` : ''}.${next ? (next[0] === 'creator' ? ` The creator did it in ${clockText(next[1])}.` : ` ${MEDALS[next[0]]} is ${clockText(next[1], 0)}.`) : ''}${newGold ? tally(log, car, route) : ''}`),
     ...won.map(praise).map(([what, why]) => h('p.prize', null, h('strong', null, what), why)),
+    board && boardLine(board, car, on),
     h(
       'table.splits', null,
       h('thead', null, h('tr', null, h('th', null, 'Control'), h('th', null, 'Leg'), h('th', null, 'Time'), before ? h('th', null, 'Best') : null)),

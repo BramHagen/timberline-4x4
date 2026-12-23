@@ -13,6 +13,7 @@ Not needed to play or build the game.
 - `fits.mjs`: checks the menu at many window sizes. With `LOCKED=car`, `night` or `paint` it looks at one you still have to win.
 - `prizes.mjs`: wins the car and the gold paint (a mirror, see `MIRROR` in `src/render/carView.ts`), and checks that you cannot drive with them before that.
 - `unlocks.mjs`: the same for the night routes, platinum, the creator medal, the hidden car and the other paints, and checks the ghost car.
+- `leaderboard.mjs`: plays the Top 100 as two people. Needs `npm run dev` in `/server`.
 - `menu.mjs`: pictures of the start screen for every route.
 - `shot.mjs`: pictures at chosen moments. `perf.mjs`: what every part of the scene costs per frame.
 

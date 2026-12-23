@@ -28,7 +28,8 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
 - **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
 - **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
-- **Race your own ghost.** Your best run with a vehicle drives along as a see-through car that you cannot hit. Settings and the pause menu have a switch for it.
+- **Top 100.** Every route has a leaderboard per vehicle, with one time per person and the colour they drove in. Joining takes a nickname and nothing else, and you can leave again whenever you like.
+- **Race a ghost.** Your best run with a vehicle, or the number one of the Top 100, drives along as a see-through car that you cannot hit. You choose under Settings or in the pause menu.
 - **Things to win:**
 
   | What | How |
@@ -71,6 +72,8 @@ npm run build    # puts the finished site in dist/
 
 `dist/` is a plain static site with relative links, so you can put it in any folder on any web server.
 
+The Top 100 needs a small server, which runs for free at Cloudflare: see [server/README.md](server/README.md). Everything else works without it.
+
 ## How it is made
 
 | Folder | What is in it |
@@ -81,6 +84,7 @@ npm run build    # puts the finished site in dist/
 | `src/game` | Rules, vehicles, saved times, and the autopilot the tests drive with |
 | `src/audio` | All sound, made in the browser without audio files |
 | `src/ui` | Menu, maps and the display while driving |
+| `server` | The leaderboard, with its cheat checks |
 | `tools` | Scripts that build the vehicle models and textures, and test the game in Chrome |
 
 The vehicles are modelled by script in Blender: `BLENDER=/path/to/blender sh tools/vehicles/build.sh`.

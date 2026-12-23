@@ -1,5 +1,6 @@
 import { clamp, wrapAngle } from '../core/math'
-import { SURFACES, type Controls, type Vehicle } from '../physics/vehicle'
+import { SURFACES } from '../physics/surfaces'
+import type { Controls, Vehicle } from '../physics/vehicle'
 import { headingOf, type World } from '../world/worldgen'
 
 /** Follows the trail, or the hidden way through a forest without one. Used by the tests and for the demo drive behind the menu. */

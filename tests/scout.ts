@@ -1,5 +1,6 @@
 import { clamp, wrapAngle } from '../src/core/math'
-import { SURFACES, type Controls, type Vehicle } from '../src/physics/vehicle'
+import { SURFACES } from '../src/physics/surfaces'
+import type { Controls, Vehicle } from '../src/physics/vehicle'
 import { eachObstacle, Ways, type Point } from '../src/world/ways'
 import { heightAt, type World } from '../src/world/worldgen'
 
