@@ -2,9 +2,9 @@ export interface Paint {
   name: string
   color: string
   /** Lacquer by default. */
-  finish?: 'metal' | 'matt' | 'camo'
-  /** What you win it for, with this car: gold on every route, a Hard route without a scratch, or finishing the Extreme routes. */
-  prize?: 'gold' | 'clean' | 'extreme'
+  finish?: 'metal' | 'matt' | 'camo' | 'platinum' | 'diamond'
+  /** What you win it for, with this car: a Hard route without a scratch, finishing the Extreme routes, or this medal or better on every route. */
+  prize?: 'clean' | 'extreme' | 'gold' | 'platinum' | 'creator'
 }
 
 export interface VehicleSpec {
@@ -55,11 +55,13 @@ export interface VehicleSpec {
   secret?: boolean
 }
 
-/** Every car can win these. The chosen paint is saved as a number, so new ones go at the end. */
+/** Every car can win these. The chosen paint is saved as a number, so new ones go at the end. The menu has its own order. */
 const PRIZES: Paint[] = [
   { name: 'Gold', color: '#ffbf45', finish: 'metal', prize: 'gold' },
   { name: 'Matt black', color: '#1b1c1d', finish: 'matt', prize: 'clean' },
   { name: 'Camouflage', color: '#6b6a45', finish: 'camo', prize: 'extreme' },
+  { name: 'Platinum', color: '#a8c8f0', finish: 'platinum', prize: 'platinum' },
+  { name: 'Diamond', color: '#eef6ff', finish: 'diamond', prize: 'creator' },
 ]
 
 export const VEHICLES: VehicleSpec[] = [

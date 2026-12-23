@@ -1,4 +1,4 @@
-import { DRY, dryGolds, EXTREME, extremesWith, goldsInAll, goldsWith, knownCars, medalFor, MEDALS, ownsCar, ownsPaint, ownsRoute, type Prize } from '../game/medals'
+import { collecting, DRY, dryGolds, EXTREME, extremesWith, goldsInAll, knownCars, knownPaints, medalFor, medalsWith, MEDALS, ownsCar, ownsPaint, ownsRoute, type Prize } from '../game/medals'
 import { clockText } from '../game/race'
 import type { Save } from '../game/save'
 import { statsOf, VEHICLES, type Paint, type VehicleSpec, type VehicleStats } from '../game/vehicles'
@@ -205,18 +205,21 @@ export class Menu {
       requestAnimationFrame(() => requestAnimationFrame(() => bar.style.setProperty('--v', stats[key].toFixed(3))))
       return h('div.stat', null, h('span', null, name), bar)
     })
-    const golds = goldsWith(log, v)
+    const now = collecting(log, v)
+    const count = medalsWith(now, log, v)
     const kind = h('p')
     const HOW = {
-      gold: `Win gold on all ${ROUTES.length} routes, now ${golds}`,
       clean: 'Hard route without a scratch',
       extreme: `Finish all ${EXTREME.length} Extreme routes, now ${extremesWith(log, v)}`,
+      gold: `Win all ${ROUTES.length} gold medals, now ${medalsWith('gold', log, v)}`,
+      platinum: `Win all ${ROUTES.length} platinum medals, now ${medalsWith('platinum', log, v)}`,
+      creator: `Win all ${ROUTES.length} creator medals, now ${medalsWith('creator', log, v)}`,
     }
     const describe = () =>
       kind.replaceChildren(
         ...(this.trying
           ? [HOW[this.trying.prize!]]
-          : [`${v.kind} `, h('span.tally', { title: `Gold on ${golds} of ${ROUTES.length} routes with this car` }, h('i.medal.gold'), h('span', null, `${golds}/${ROUTES.length}`), h('span.unseen', null, ' gold medals'))]),
+          : [`${v.kind} `, h('span.tally', { title: `${MEDALS[now]} on ${count} of ${ROUTES.length} routes with this car` }, h(`i.medal.${now}`), h('span', null, `${count}/${ROUTES.length}`), h('span.unseen', null, ` ${now} medals`))]),
       )
     describe()
     const prev = h('button', { 'aria-label': 'Previous vehicle', onclick: () => this.step(-1) }, icon('prev') as unknown as Node)
@@ -228,13 +231,13 @@ export class Menu {
         h('p.blurb', null, v.blurb),
         h(
           'div.paints', { role: 'radiogroup', 'aria-label': 'Paint' },
-          ...v.paints.map((p, i) => {
+          ...knownPaints(log, v).map((p) => {
             const mine = ownsPaint(log, v, p)
             return h(`label${p.finish ? `.${p.finish}` : ''}`, { title: p.name, style: `--c:${p.color}` }, h('input', {
               type: 'radio', name: 'paint', checked: p === this.paint, 'aria-label': mine ? p.name : `${p.name}, not won yet`,
               onchange: () => {
                 this.trying = mine ? null : p
-                if (mine) this.save.paint[v.id] = i
+                if (mine) this.save.paint[v.id] = v.paints.indexOf(p)
                 describe()
                 this.on.paint(p)
               },

@@ -37,12 +37,22 @@ const medalOf = ({ best }: Logbook, v: VehicleSpec, r: RouteConfig) => {
   const run = best[v.id]?.[r.id]
   return run ? medalFor(r, run.time) : null
 }
-/** Gold or better. */
-export const hasGold = (log: Logbook, v: VehicleSpec, r: RouteConfig): boolean => ['gold', 'platinum', 'creator'].includes(medalOf(log, v, r)!)
+/** The medals from high to low. */
+const RANKS = Object.keys(MEDALS) as Medal[]
+/** This medal or a better one. */
+const has = (medal: Medal, log: Logbook, v: VehicleSpec, r: RouteConfig) => {
+  const mine = medalOf(log, v, r)
+  return mine !== null && RANKS.indexOf(mine) <= RANKS.indexOf(medal)
+}
+export const hasGold = (log: Logbook, v: VehicleSpec, r: RouteConfig): boolean => has('gold', log, v, r)
 const count = (list: RouteConfig[], test: (r: RouteConfig) => boolean) => list.filter(test).length
 
-/** How many of the twelve routes have gold with this car. The night routes are extra. */
-export const goldsWith = (log: Logbook, v: VehicleSpec): number => count(ROUTES, (r) => hasGold(log, v, r))
+/** How many of the twelve routes have this medal or better with this car. The night routes are extra. */
+export const medalsWith = (medal: Medal, log: Logbook, v: VehicleSpec): number => count(ROUTES, (r) => has(medal, log, v, r))
+export const goldsWith = (log: Logbook, v: VehicleSpec): number => medalsWith('gold', log, v)
+/** The medal this car is collecting: gold, and when it has all of those the next one up. */
+export const collecting = (log: Logbook, v: VehicleSpec): 'gold' | 'platinum' | 'creator' =>
+  medalsWith('gold', log, v) < ROUTES.length ? 'gold' : medalsWith('platinum', log, v) < ROUTES.length ? 'platinum' : 'creator'
 /** All gold medals together, by day and by night. The same route counts again in another car. */
 export const goldsInAll = (log: Logbook): number => VEHICLES.reduce((n, v) => n + count(EVERY_ROUTE, (r) => hasGold(log, v, r)), 0)
 
@@ -61,10 +71,21 @@ export const ownsCar = (log: Logbook, v: VehicleSpec): boolean =>
 export const knownCars = (log: Logbook): VehicleSpec[] => VEHICLES.filter((v) => !v.secret || ownsCar(log, v))
 
 export const ownsPaint = (log: Logbook, v: VehicleSpec, p: Paint): boolean => {
-  if (p.prize === 'gold') return goldsWith(log, v) === ROUTES.length
+  if (!p.prize) return true
+  if (p.prize === 'clean') return log.clean.includes(v.id)
   if (p.prize === 'extreme') return extremesWith(log, v) === EXTREME.length
-  return p.prize !== 'clean' || log.clean.includes(v.id)
+  return medalsWith(p.prize, log, v) === ROUTES.length
 }
+
+const EASY_TO_HARD: Paint['prize'][] = [undefined, 'clean', 'extreme', 'gold', 'platinum', 'creator']
+/** The colours the menu shows, the hardest one last. Platinum shows up when some car has the gold paint, and diamond when some car has the platinum one. */
+export const knownPaints = (log: Logbook, v: VehicleSpec): Paint[] =>
+  v.paints
+    .filter((p) => {
+      const first = p.prize === 'platinum' ? 'gold' : p.prize === 'creator' ? 'platinum' : null
+      return !first || VEHICLES.some((other) => medalsWith(first, log, other) === ROUTES.length)
+    })
+    .sort((a, b) => EASY_TO_HARD.indexOf(a.prize) - EASY_TO_HARD.indexOf(b.prize))
 
 export type Prize = { is: 'car'; vehicle: VehicleSpec } | { is: 'paint'; vehicle: VehicleSpec; paint: Paint } | { is: 'night' }
 

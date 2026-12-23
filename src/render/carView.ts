@@ -25,8 +25,8 @@ const SURFACES: Record<string, [r: number, g: number, b: number, rough: number, 
   plate: [0.8, 0.6, 0.07, 0.5, 0, 0],
   wood: [0.2, 0.13, 0.07, 0.85, 0, 0],
 }
-/** Roughness, metalness and clear coat of special paint. A coat below zero means paint without lacquer, and at -2 it gets a pattern. */
-const FINISHES: Record<NonNullable<Paint['finish']>, [rough: number, metal: number, coat: number]> = { metal: [0.05, 1, 1], matt: [0.58, 0, -1], camo: [0.72, 0, -2] }
+/** Roughness, metalness and clear coat of special paint. A coat below zero means paint without lacquer, and at -2 it gets a pattern. At 2 it is cut like a gem. */
+const FINISHES: Record<NonNullable<Paint['finish']>, [rough: number, metal: number, coat: number]> = { metal: [0.05, 1, 1], platinum: [0.04, 1, 1], diamond: [0.03, 1, 2], matt: [0.58, 0, -1], camo: [0.72, 0, -2] }
 const NAMES = Object.keys(SURFACES)
 const indexOf = (name: string) => Math.max(0, NAMES.indexOf(name.replace(/\.\d+$/, '')))
 
@@ -89,14 +89,24 @@ float noise3(vec3 p) {
 }`
 
 /**
- * Gold paint is a mirror. Where the reflected ray ends decides what you see: the road, the trees beside you or the sky.
+ * Gold, platinum and diamond are mirrors. Where the reflected ray ends decides what you see: the road, the trees beside you or the sky.
  * Those are places in the world, so the picture slides over the car while you drive. Real reflections would mean drawing the forest again.
  */
 const MIRROR = /* glsl */ `
-vec3 mirrored(vec3 n, vec3 toEye) {
+// Cut like a gem: planes through the body divide it into facets that each look their own way. The last number is how close the edge is.
+const mat4x3 CUTS = mat4x3(2.82, 2.43, 0.66, -1.05, 2.70, 2.49, 2.58, -0.84, 2.73, -2.13, 2.31, -2.07);
+vec4 facet(vec3 pixel) {
+  vec4 q = vLocal * CUTS;
+  vec3 id = floor(q.xyz) + floor(q.w) * vec3(7.0, 13.0, 5.0);
+  vec4 e = (0.5 - abs(fract(q) - 0.5)) / (pixel * mat4x3(abs(CUTS[0]), abs(CUTS[1]), abs(CUTS[2]), abs(CUTS[3])) + 0.004);
+  return vec4(vec3(cell(id), cell(id + 3.7), cell(id + 9.1)) - 0.5, min(min(e.x, e.y), min(e.z, e.w)));
+}
+vec3 mirrored(vec3 n, vec3 toEye, vec3 pixel) {
   vec3 r = transformDirectionByInverseViewMatrix(reflect(-toEye, n), viewMatrix);
   // Sheets of metal bulge a little and are never perfectly flat, so one door shows road, trees and sky.
-  r += (vec3(noise3(vLocal * 1.7), noise3(vLocal * 1.7 + 17.0), noise3(vLocal * 1.7 + 31.0)) - 0.5) * 0.22;
+  bool gem = vSurf.z > 1.5;
+  vec4 cut = facet(pixel);
+  r += gem ? cut.xyz * 1.1 : (vec3(noise3(vLocal * 1.7), noise3(vLocal * 1.7 + 17.0), noise3(vLocal * 1.7 + 31.0)) - 0.5) * 0.22;
   r.y += (vLocal.y - 0.85) * 0.7;
   r = normalize(r);
   float level = max(length(r.xz), 0.001);
@@ -117,7 +127,19 @@ vec3 mirrored(vec3 n, vec3 toEye) {
   vec2 spot = vWorld.xz + r.xz * reach;
   float stones = mix(noise3(vec3(spot * 2.2, 1.0)), 0.5, smoothstep(1.0, 6.0, reach));
   vec3 road = textureLod(envMap, envMapRotation * vec3(0.0, -1.0, 0.0), 3.0).rgb * (0.5 + stones) * (1.0 + 5.0 * groundLight(spot).w * (1.0 - uSnow));
-  return mix(seen, road, smoothstep(0.03, -0.05, r.y)) * envMapIntensity;
+  seen = mix(seen, road, smoothstep(0.03, -0.05, r.y));
+  if (gem) {
+    // A gem holds light, splits it into colours and throws flashes when you or the car move.
+    float turn = dot(r, vec3(3.1, 4.3, 2.3)) + cut.x * 5.0;
+    vec3 fire = 0.5 + 0.5 * cos(6.2832 * (turn * 0.35 + vec3(0.0, 0.33, 0.67)));
+    // The stone itself is clear, so it takes the light of the sky but hardly the blue.
+    vec3 light = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))), 0.8);
+    // Deep facets next to bright ones, with the colours where it is bright.
+    float deep = pow(abs(sin(turn * 1.7 + cut.z * 9.0)), 2.0);
+    seen = mix(mix(seen, vec3(dot(seen, vec3(0.3, 0.55, 0.15))), 0.6), light, 0.42) * mix(0.13, 1.1, deep) * mix(vec3(1.0), fire * 1.8, 0.4 * deep);
+    seen += light * mix(vec3(1.0), fire * 1.6, 0.4) * (pow(abs(sin(turn * 4.0)), 60.0) * step(0.2, cut.y) * 3.5 + 0.08 * smoothstep(1.2, 0.2, cut.w));
+  }
+  return seen * envMapIntensity;
 }`
 
 /** Keeps the original shape, so dents can be pushed in and knocked out again. */
@@ -317,17 +339,19 @@ diffuseColor.rgb = mix(mix(paint, vec3(0.16, 0.155, 0.15), bare * 0.8), uSoil * 
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(vSurf.x, 0.6, bare), 0.95, dirt);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.5, bare) * (1.0 - dirt);')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow * (1.0 - dirt * 0.6);')
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= max(vSurf.z, 0.0) * (1.0 - dirt) * (1.0 - bare);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= clamp(vSurf.z, 0.0, 1.0) * (1.0 - dirt) * (1.0 - bare);')
         .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${wheel ? '' : MIRROR}`)
         .replace(
           '#include <lights_fragment_maps>',
           wheel
             ? '#include <lights_fragment_maps>\nfloat gild = 0.0;'
             : `#include <lights_fragment_maps>
-// Only gold paint is both metal and lacquered.
+// Only these paints are both metal and lacquered.
 float gild = step(0.5, vSurf.y * vSurf.z) * (1.0 - dirt) * (1.0 - bare);
+// Worked out before the choice, because not every phone can do it after.
+vec3 pixel = fwidth(vLocal);
 if (gild > 0.0) {
-  vec3 seen = mirrored(geometryNormal, geometryViewDir);
+  vec3 seen = mirrored(geometryNormal, geometryViewDir, pixel);
   radiance = mix(radiance, seen * mix(2.6, 1.6, uSnow), gild);
   clearcoatRadiance = mix(clearcoatRadiance, seen, gild);
 }`,

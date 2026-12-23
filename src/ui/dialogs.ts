@@ -96,7 +96,7 @@ const praise = (p: Prize): [what: string, why: string, button: string] => {
   if (p.is === 'night') return ['The night routes are open', 'You have gold on all four dry routes. Now drive them in the dark.', 'See the routes']
   const { name, golds } = p.vehicle
   if (p.is === 'car') return [`New car: the ${name}`, golds ? `You have ${golds} gold medals.` : 'You have a medal on every Extreme route. This is the car of the very first game.', 'See the car']
-  const why = { gold: `You won all ${ROUTES.length} routes with it.`, clean: 'You finished a Hard route without a scratch.', extreme: 'You finished all Extreme routes with it.' }
+  const why = { gold: `You won all ${ROUTES.length} routes with it.`, clean: 'You finished a Hard route without a scratch.', extreme: 'You finished all Extreme routes with it.', platinum: `You have platinum on all ${ROUTES.length} routes with it.`, creator: `You matched the creator on all ${ROUTES.length} routes with it.` }
   return [`${p.paint.name} paint for the ${name}`, why[p.paint.prize!], 'See the colour']
 }
 

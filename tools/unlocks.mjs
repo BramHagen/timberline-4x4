@@ -105,6 +105,8 @@ try {
     const look = () => page.evaluate(() => ({ metal: stage.carView.uniforms.uSurf.value[0].y, locks: document.querySelectorAll('.paints svg').length, tally: document.querySelector('.tally').textContent, medals: [...document.querySelectorAll('.route .medal')].map((m) => m.className.split(' ')[1]).join() }))
     say('who has platinum sees the time of the creator', (await page.textContent('.about')).includes("The creator's time: 1:48.9"), JSON.stringify(await look()))
     say('the gold paint is still on the car', (await look()).metal === 1)
+    const colours = () => page.evaluate(() => [...document.querySelectorAll('.paints label')].map((l) => l.title + (l.querySelector('svg') ? ' (locked)' : '')).slice(4).join(', '))
+    say('gold, platinum and diamond stand on the right, in that order', (await colours()) === 'Matt black (locked), Camouflage, Gold, Platinum, Diamond (locked)', await colours())
     await shot('before')
     const cars = []
     for (let i = 0; i < 5; i++) { cars.push(await page.textContent('.who h2')); await page.click('[aria-label="Next vehicle"]') }
@@ -118,11 +120,18 @@ try {
     const text = await finish(0.9, 100)
     say('the table fits', await page.evaluate(() => { const d = document.querySelector('dialog'); return d.scrollWidth <= d.clientWidth }))
     say('you win it', text.includes('Creator') && await page.locator('dialog .medal.creator').count() === 1, await page.textContent('dialog .total'))
+    say('and the diamond paint with it', text.includes('Diamond paint for the Drover'), await page.textContent('.prize'))
     await shot('result')
     await page.click('dialog .button:not(.main)')
     await page.waitForTimeout(400)
     say('it is in the list and counts as gold', (await look()).medals === 'creator,creator,creator,creator' && (await look()).tally.startsWith('12/12'), JSON.stringify(await look()))
+    say('the diamond paint is on the car', (await saved()).paint.drover === 8 && await page.evaluate(() => stage.carView.uniforms.uSurf.value[0].z) === 2)
     await shot('menu')
+    await page.click('.paints .platinum input')
+    await shot('platinum')
+    await page.reload()
+    await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
+    say('platinum is still there after a reload', await page.locator('.paints .platinum input').isChecked() && (await saved()).paint.drover === 7)
   } else if (part === 'platinum') {
     say('the menu tells who has gold', (await page.textContent('.about')).includes('Platinum: 2:08'))
     await go()
