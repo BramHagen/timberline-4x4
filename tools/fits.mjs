@@ -7,7 +7,11 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 730 }, hasTouch: true })
   page.on('pageerror', (e) => console.log('[pageerror]', e.stack.slice(0, 500)))
-  await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, quality: 'low', taught: true })), process.env.ROUTE ?? 'whiteout')
+  await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({
+    route, quality: 'low', taught: true,
+    // Two routes with a medal and two without, because the rows differ.
+    best: { 'first-snow': { time: 160, splits: Array(11).fill(16), vehicle: '' }, whiteout: { time: 500, splits: Array(9).fill(60), vehicle: '' } },
+  })), process.env.ROUTE ?? 'whiteout')
   await page.goto(`${base}?dev`)
   await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
   for (const size of sizes) {
@@ -21,6 +25,7 @@ try {
       const wide = [...document.querySelectorAll('.route')].filter((r) => r.scrollWidth > r.clientWidth + 1 || r.querySelector('strong').getBoundingClientRect().height > 30 || r.querySelector('strong').getBoundingClientRect().right > r.querySelector('.facts').getBoundingClientRect().left).length
       // Nothing may stick out sideways, and the title may not run under the buttons.
       const out = ['.go', '.garage', '.garage label', '.garage button', '.tools', '.sheet'].filter((q) => [...document.querySelectorAll(q)].some((e) => { const b = e.getBoundingClientRect(); return b.right > innerWidth + 0.5 || b.left < -0.5 }))
+      for (const q of ['.menu', '.sheet']) { const e = document.querySelector(q); if (e.scrollWidth > e.clientWidth) out.push(`${q} scrolls ${e.scrollWidth - e.clientWidth} px sideways`) }
       const title = document.createRange(); title.selectNodeContents(document.querySelector('.sheet h1'))
       const a = title.getBoundingClientRect(), b = document.querySelector('.tools').getBoundingClientRect()
       if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) out.push('title under the buttons')

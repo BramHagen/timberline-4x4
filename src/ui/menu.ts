@@ -102,7 +102,7 @@ export class Menu {
             onchange: () => this.choose(r),
           }),
           h('strong', null, r.name),
-          h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span', { style: 'position:absolute;clip-path:inset(50%)' }, ` ${LABEL[medal]}`) : null)),
+          h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span.unseen', null, ` ${LABEL[medal]}`) : null)),
         )
       }),
     )
