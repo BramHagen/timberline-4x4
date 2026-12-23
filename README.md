@@ -28,7 +28,19 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
 - **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
 - **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
-- **Things to win.** Six gold medals, in any vehicles, bring you the Kestrel. Gold on all twelve routes with one vehicle brings gold paint for that vehicle.
+- **Race your own ghost.** Your best run with a vehicle drives along as a see-through car that you cannot hit. Settings and the pause menu have a switch for it.
+- **Things to win:**
+
+  | What | How |
+  | --- | --- |
+  | The Kestrel | Six gold medals, in any vehicles |
+  | Night versions of the dry routes | Gold on all four dry routes, in any vehicles |
+  | Gold paint | Gold on all twelve routes with that vehicle |
+  | Matt black paint | A Hard route without a scratch with that vehicle |
+  | Camouflage paint | Finish every Extreme route with that vehicle |
+  | A platinum medal | A time under gold. You see it once you have gold |
+  | A creator medal | Be as fast as who made this game. You see it once you have platinum |
+  | A hidden vehicle | A medal on every Extreme route, in any vehicles |
 
 ## Controls
 

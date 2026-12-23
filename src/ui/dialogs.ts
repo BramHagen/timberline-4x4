@@ -1,5 +1,5 @@
-import { goldsInAll, goldsWith, ownsCar, type Best, type Bests, type Prize } from '../game/medals'
-import { clockText, gapText, type Result } from '../game/race'
+import { goalsFor, goldsInAll, goldsWith, MEDALS, ownsCar, type Best, type Logbook, type Prize } from '../game/medals'
+import { clockText, gapText, unharmed, type Result } from '../game/race'
 import type { Save } from '../game/save'
 import { VEHICLES, type VehicleSpec } from '../game/vehicles'
 import { VIEWS } from '../render/cameraRig'
@@ -30,6 +30,7 @@ export interface SettingsEvents {
   quality(q: QualityName): void
   volume(v: number): void
   view(v: Save['view']): void
+  ghost(on: boolean): void
 }
 
 export const VIEW_NAMES: Record<(typeof VIEWS)[number], string> = { chase: 'Close', far: 'Far', hood: 'Bonnet' }
@@ -41,6 +42,7 @@ const settingsForm = (save: Save, on: SettingsEvents) => [
     h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(save.volume), oninput: (e: Event) => on.volume(Number((e.target as HTMLInputElement).value)) }),
   ),
   pick('Camera', 'view', VIEWS.map((v) => [v, VIEW_NAMES[v]] as [Save['view'], string]), save.view, on.view),
+  pick('Ghost car', 'ghost', [['off', 'Off'], ['on', 'On']], save.ghost ? 'on' : 'off', (v) => on.ghost(v === 'on'), 'Your best run with this car drives along, see-through. You cannot hit it.'),
 ]
 
 export const showSettings = (save: Save, on: SettingsEvents, closed: () => void) => {
@@ -83,9 +85,19 @@ export const showPause = (save: Save, lights: boolean, wild: boolean, on: Settin
 }
 
 /** How far you are, on the moment a medal is added. */
-const tally = (best: Bests, car: VehicleSpec) => {
-  const next = VEHICLES.find((v) => !ownsCar(best, v))
-  return ` Gold medals: ${goldsWith(best, car)} of ${ROUTES.length} with the ${car.name}${next ? `, ${goldsInAll(best)} of ${next.golds} for a new car` : ''}.`
+const tally = (log: Logbook, car: VehicleSpec, route: RouteConfig) => {
+  const next = VEHICLES.find((v) => v.golds && !ownsCar(log, v))
+  const parts = [route.dayOf ? '' : `${goldsWith(log, car)} of ${ROUTES.length} with the ${car.name}`, next ? `${goldsInAll(log)} of ${next.golds} for a new car` : ''].filter(Boolean)
+  return parts.length ? ` Gold medals: ${parts.join(', ')}.` : ''
+}
+
+/** What you won and what for, with the button that shows it. */
+const praise = (p: Prize): [what: string, why: string, button: string] => {
+  if (p.is === 'night') return ['The night routes are open', 'You have gold on all four dry routes. Now drive them in the dark.', 'See the routes']
+  const { name, golds } = p.vehicle
+  if (p.is === 'car') return [`New car: the ${name}`, golds ? `You have ${golds} gold medals.` : 'You have a medal on every Extreme route. This is the car of the very first game.', 'See the car']
+  const why = { gold: `You won all ${ROUTES.length} routes with it.`, clean: 'You finished a Hard route without a scratch.', extreme: 'You finished all Extreme routes with it.' }
+  return [`${p.paint.name} paint for the ${name}`, why[p.paint.prize!], 'See the colour']
 }
 
 export interface Finish {
@@ -94,33 +106,34 @@ export interface Finish {
   result: Result
   /** Your best with this car until now. */
   before: Best | null
-  /** All times, this one included. */
-  best: Bests
+  /** Everything until now, this run included. */
+  log: Logbook
   /** The first gold on this route with this car. */
   newGold: boolean
   won: Prize[]
 }
 
-export const showResult = ({ route, car, result: r, before, best, newGold, won }: Finish, on: { again(): void; menu(prize?: Prize): void }) => {
+export const showResult = ({ route, car, result: r, before, log, newGold, won }: Finish, on: { again(): void; menu(prize?: Prize): void }) => {
   let then: () => void = () => on.menu(won[0])
   const leave = (next: () => void) => () => {
     then = next
     d.close()
   }
   const record = !before || r.time < before.time
-  const medal = r.medal ? { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }[r.medal] : null
-  const next = !r.medal ? route.medals[2] : r.medal === 'bronze' ? route.medals[1] : r.medal === 'silver' ? route.medals[0] : null
+  // The next one up.
+  const goals = goalsFor(route, log.best[car.id][route.id])
+  const next = goals[(r.medal ? goals.findIndex(([m]) => m === r.medal) : goals.length) - 1]
   const line = before ? (record ? `${(before.time - r.time).toFixed(1)} s faster than your best` : `Your best is ${clockText(before.time)}`) : `Your first time here with the ${car.name}`
-  const care = r.wrecks ? `${r.wrecks} ${r.wrecks === 1 ? 'wreck' : 'wrecks'}` : r.damage < 1 ? 'Not a scratch' : `${Math.round(r.damage)}% damage`
+  const care = r.wrecks ? `${r.wrecks} ${r.wrecks === 1 ? 'wreck' : 'wrecks'}` : unharmed(r) ? 'Not a scratch' : `${Math.round(r.damage)}% damage`
   const d: HTMLDialogElement = h<HTMLDialogElement>(
     'dialog.result', { 'aria-label': 'Result' },
     h('h2', null, `${route.name} finished`),
     h(
       'div.total', null, h('b', null, clockText(r.time)),
-      h('span', null, h(`i.medal.${r.medal ?? 'none'}`), h('strong', null, medal ?? 'No medal yet'), h('br'), line),
+      h('span', null, h(`i.medal.${r.medal ?? 'none'}`), h('strong', null, r.medal ? MEDALS[r.medal] : 'No medal yet'), h('br'), line),
     ),
-    h('p.note', null, `${care}${r.resets ? `, ${r.resets} ${r.resets === 1 ? 'reset' : 'resets'}` : ''}.${next ? ` ${r.medal === 'silver' ? 'Gold' : r.medal === 'bronze' ? 'Silver' : 'Bronze'} is ${clockText(next, 0)}.` : ''}${newGold ? tally(best, car) : ''}`),
-    ...won.map(({ vehicle, paint }) => h('p.prize', null, h('strong', null, paint ? `${paint.name} paint for the ${vehicle.name}` : `New car: the ${vehicle.name}`), paint ? `You won all ${ROUTES.length} routes with it.` : `You have ${vehicle.golds} gold medals.`)),
+    h('p.note', null, `${care}${r.resets ? `, ${r.resets} ${r.resets === 1 ? 'reset' : 'resets'}` : ''}.${next ? (next[0] === 'creator' ? ` The creator did it in ${clockText(next[1])}.` : ` ${MEDALS[next[0]]} is ${clockText(next[1], 0)}.`) : ''}${newGold ? tally(log, car, route) : ''}`),
+    ...won.map(praise).map(([what, why]) => h('p.prize', null, h('strong', null, what), why)),
     h(
       'table.splits', null,
       h('thead', null, h('tr', null, h('th', null, 'Control'), h('th', null, 'Leg'), h('th', null, 'Time'), before ? h('th', null, 'Best') : null)),
@@ -129,7 +142,7 @@ export const showResult = ({ route, car, result: r, before, best, newGold, won }
         return h('tr', null, h('td', null, i === r.splits.length - 1 ? 'Finish' : String(i + 1)), h('td', null, clockText(t - (r.splits[i - 1] ?? 0))), h('td', null, clockText(t)), before ? h(`td.${gap <= 0 ? 'quick' : 'slow'}`, null, gapText(gap)) : null)
       })),
     ),
-    h('div.row', null, h('button.button.main', { onclick: leave(on.again), autofocus: true }, 'Drive again'), h('button.button', { onclick: leave(() => on.menu(won[0])) }, won[0] ? (won[0].paint ? 'See the colour' : 'See the car') : 'Choose a route')),
+    h('div.row', null, h('button.button.main', { onclick: leave(on.again), autofocus: true }, 'Drive again'), h('button.button', { onclick: leave(() => on.menu(won[0])) }, won[0] ? praise(won[0])[2] : 'Choose a route')),
   )
   return open(d, () => then())
 }

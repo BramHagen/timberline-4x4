@@ -9,7 +9,7 @@ import { ROUTES } from '../../src/world/routes'
 import { eachObstacle, lengthOf, Ways, type Point } from '../../src/world/ways'
 import { heightAt, STAMP_RADIUS } from '../../src/world/worldgen'
 import { Scout } from '../scout'
-import { groundError, sameWorld } from './suite'
+import { groundError, platinumRun, sameWorld } from './suite'
 
 /** Everything a route without a trail has to get right. */
 export const testWildRoute = (id: string) => {
@@ -103,6 +103,10 @@ export const testWildRoute = (id: string) => {
       expect(car.damage).toBeLessThan(5)
       expect(race.time).toBeLessThan(cfg.medals[0])
       phys.free()
+    })
+
+    it('has a platinum time that even the slowest car can beat', () => {
+      expect(platinumRun(w, 1).time).toBeLessThan(cfg.platinum)
     })
 
     it('can be finished by someone who has never been there, with only the map and the arrow', () => {

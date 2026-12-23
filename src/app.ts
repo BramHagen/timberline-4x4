@@ -1,8 +1,9 @@
 import { Sound } from './audio/sound'
 import { clamp } from './core/math'
 import { Autopilot } from './game/autopilot'
-import { goldsInAll, wonBetween, type Bests, type Prize } from './game/medals'
-import { COUNTDOWN, Race, RESET_PENALTY, type Result } from './game/race'
+import { loadGhost, Recorder, storeGhost, type Ghost } from './game/ghost'
+import { goldsInAll, wonBetween, type Logbook, type Prize } from './game/medals'
+import { COUNTDOWN, Race, RESET_PENALTY, unharmed, type Result } from './game/race'
 import { storeSave, type Save } from './game/save'
 import { VEHICLES } from './game/vehicles'
 import { Input, type Action } from './input/input'
@@ -15,7 +16,7 @@ import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type Setting
 import { ownTouch } from './ui/dom'
 import { Hud } from './ui/hud'
 import { FONT, mapFor, Menu } from './ui/menu'
-import { ROUTES, type RouteConfig } from './world/routes'
+import { EVERY_ROUTE, groupOf, type RouteConfig } from './world/routes'
 import { headingOf } from './world/worldgen'
 import { worldFor } from './world/worlds'
 
@@ -41,6 +42,9 @@ export class App {
   race: Race | null = null
   /** Lets the computer drive, for testing. */
   pilot: Autopilot | null = null
+  /** Your best drive with this car on this route, as far as it was written down. */
+  private ghost: Ghost | null = null
+  private recorder: Recorder | null = null
   private readonly menu: Menu
   private readonly hud: Hud
   private readonly veil = document.getElementById('veil')!
@@ -122,8 +126,8 @@ export class App {
 
   /** Has the maps next to the chosen one ready before you ask for them. */
   private async prepareMaps() {
-    const { weather } = this.menu.route
-    for (const r of ROUTES) if (r.weather === weather && this.mode === 'menu' && this.menu.route.weather === weather) await mapFor(r)
+    const group = groupOf(this.menu.route)
+    for (const r of EVERY_ROUTE) if (groupOf(r) === group && this.mode === 'menu' && groupOf(this.menu.route) === group) await mapFor(r)
   }
 
   /** Covers everything with a message. Only the first one counts. */
@@ -209,7 +213,8 @@ export class App {
 
   private toMenu(prize?: Prize) {
     this.mode = 'menu'
-    this.race = null
+    this.race = this.recorder = null
+    this.haunt(null)
     this.getReady = 0
     this.input.enabled = false
     this.hud.hide()
@@ -221,10 +226,17 @@ export class App {
     if (prize) {
       this.menu.take(prize)
       this.keep()
-      this.swapping = this.showCar()
+      if (prize.is === 'night') void this.showRoute().then(() => this.prepareMaps())
+      else this.swapping = this.showCar()
     }
     this.menu.show()
     this.placeLoader()
+  }
+
+  private haunt(ghost: Ghost | null) {
+    this.ghost = ghost
+    const { carView } = this.stage
+    if (carView) carView.ghost.run = this.save.ghost ? ghost : null
   }
 
   private freshCar() {
@@ -291,6 +303,8 @@ export class App {
       },
       finished: (r) => void this.finish(r),
     })
+    this.recorder = new Recorder(this.race)
+    this.haunt(loadGhost(stage.car!.spec.id, cfg.id))
     props!.setNext(0, this.race.total)
     hud.start(map, save.best[stage.car!.spec.id]?.[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
     save.taught = true
@@ -306,12 +320,16 @@ export class App {
 
   private async finish(r: Result) {
     const cfg = this.loaded!
-    const { best } = this.save
+    const { best, clean } = this.save
     const car = this.race!.car.spec
-    const had: Bests = structuredClone(best)
-    const before = had[car.id]?.[cfg.id] ?? null
+    const had: Logbook = structuredClone({ best, clean })
+    const before = had.best[car.id]?.[cfg.id] ?? null
     if (!before || r.time < before.time) (best[car.id] ??= {})[cfg.id] = { time: r.time, splits: r.splits }
+    if (cfg.difficulty === 'Hard' && unharmed(r) && !clean.includes(car.id)) clean.push(car.id)
     this.keep()
+    // Best times from before there were ghosts have none, so then any run is better than nothing.
+    const ghost = !this.ghost || r.time < this.ghost.time ? this.recorder!.finish(r.time) : null
+    if (ghost) storeGhost(car.id, cfg.id, ghost)
     this.stage.props!.touch(0, this.stage.time)
     this.sound.finish(r.medal !== null)
     this.hud.say('Finish!', '', 1.6, 'quick')
@@ -321,8 +339,8 @@ export class App {
     this.hud.hide()
     this.stage.rig.showroom = true
     this.stage.rig.side = 0.75
-    const news = { newGold: goldsInAll(best) > goldsInAll(had), won: wonBetween(had, best) }
-    this.show(showResult({ route: cfg, car, result: r, before, best, ...news }, { again: () => this.again(), menu: (prize) => this.toMenu(prize) }), true)
+    const news = { newGold: goldsInAll(this.save) > goldsInAll(had), won: wonBetween(had, this.save) }
+    this.show(showResult({ route: cfg, car, result: r, before, log: this.save, ...news }, { again: () => this.again(), menu: (prize) => this.toMenu(prize) }), true)
   }
 
   private again() {
@@ -394,6 +412,12 @@ export class App {
       this.save.view = this.stage.rig.view = v
       this.keep()
     },
+    ghost: (on) => {
+      this.save.ghost = on
+      this.keep()
+      this.sound.click()
+      this.haunt(this.ghost)
+    },
   }
 
   private keep() {
@@ -435,6 +459,7 @@ export class App {
       const input = this.pilot && this.mode === 'race' ? this.pilot.drive(car) : this.input.controls
       car.step(race ? race.steerable(input) : { drive: 0, steer: 0, handbrake: true })
       race?.step(STEP, input)
+      this.recorder?.step()
       stage.remember()
     }
   }
@@ -462,6 +487,8 @@ export class App {
     const fade = asleep ? 0.7 : race?.phase === 'wrecked' ? 1 : 0
     stage.post.fade += (fade - stage.post.fade) * Math.min(1, dt * 7)
     if (race && !paused) this.weather(dt)
+    // On the clock you race against, and as far between two steps as your own car is. After the finish it still comes in.
+    if (race) stage.ghostTime = race.phase === 'finished' ? stage.ghostTime + dt : Math.max(0, race.time - STEP + this.owed)
     stage.frame(paused ? 0 : dt, this.owed / STEP, this.input.lookBack && this.mode === 'race')
 
     const p = stage.car.body.translation()
@@ -471,7 +498,7 @@ export class App {
     else this.sound.run()
     if (race && !this.hud.root.hidden) {
       const q = stage.car.body.rotation()
-      this.hud.update(race, headingOf(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)))
+      this.hud.update(race, headingOf(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), stage.carView!.ghost.place)
     }
   }
 

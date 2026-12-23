@@ -38,6 +38,8 @@ export class Stage {
   props: Props | null = null
   effects: Effects | null = null
   time = 0
+  /** Where the ghost is on its clock. */
+  ghostTime = 0
   /** Extra resolution scale, lowered by itself when the frame rate drops. */
   autoScale = 1
   assets!: Assets
@@ -141,7 +143,7 @@ export class Stage {
     this.clearScenery()
     if (this.props) this.scene.remove(this.props.group)
     if (this.effects) this.scene.remove(this.effects.group)
-    if (this.carView) this.scene.remove(this.carView.group)
+    if (this.carView) this.scene.remove(this.carView.group, this.carView.ghost.group)
     for (const t of [this.ground?.height, this.ground?.light, this.ground?.trail]) t?.dispose()
     this.phys?.free()
     this.spot = null
@@ -182,10 +184,10 @@ export class Stage {
     if (!this.phys || !this.world) return
     if (this.car) for (const c of this.car.colliders) this.phys.world.removeCollider(c, false)
     if (this.car) this.phys.world.removeRigidBody(this.car.body)
-    if (this.carView) this.scene.remove(this.carView.group)
+    if (this.carView) this.scene.remove(this.carView.group, this.carView.ghost.group)
     this.car = new Vehicle(spec, this.phys)
     this.carView = view
-    this.scene.add(view.group)
+    this.scene.add(view.group, view.ghost.group)
     shared.uCarSize.value.set(spec.body.halfWidth, (spec.body.front - spec.body.rear) / 2, 0, 0)
     this.showCar()
   }
@@ -295,6 +297,7 @@ export class Stage {
     const { camera } = this.rig
     camera.updateMatrixWorld()
     carView.update(car, this.pos, this.quat, dt, this.ground!.canopy(this.pos.x, this.pos.z))
+    carView.ghost.update(this.ghostTime, car, this.pos, camera.position)
     this.props!.update(this.time)
     if (dt > 0) this.effects!.update(car, dt)
     this.fall?.update(camera.position, dt)

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { assetFiles } from '../src/render/files'
 import { generateWorld } from '../src/world/generate'
 import { bakeGround, sunOf, toHalf } from '../src/world/ground'
-import { ROUTES } from '../src/world/routes'
+import { EVERY_ROUTE, ROUTES } from '../src/world/routes'
 import { HALF, N } from '../src/world/worldgen'
 
 describe('ground', () => {
@@ -19,7 +19,7 @@ describe('ground', () => {
     expect(toHalf(0)).toBe(0)
   })
 
-  it.each(ROUTES)('knows where the sun is on $id', (cfg) => {
+  it.each(EVERY_ROUTE)('knows where the sun is on $id', (cfg) => {
     const [x, y, z] = sunOf(cfg)
     expect(Math.hypot(x, y, z)).toBeCloseTo(1, 6)
     expect(y).toBeGreaterThanOrEqual(Math.sin((cfg.sky.minElevation * Math.PI) / 180) - 1e-9)
@@ -50,6 +50,6 @@ const files = new Set(Object.keys(import.meta.glob('../public/**')))
 
 describe('downloads', () => {
   it.each([true, false])('asks only for files that exist (small ground: %s)', (small) => {
-    for (const path of [...assetFiles(small), ...ROUTES.map((r) => `sky/${r.sky.id}.jpg`)]) expect(files.has(`../public/${path}`), path).toBe(true)
+    for (const path of [...assetFiles(small), ...EVERY_ROUTE.map((r) => `sky/${r.sky.id}.jpg`)]) expect(files.has(`../public/${path}`), path).toBe(true)
   })
 })

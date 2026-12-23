@@ -41,6 +41,18 @@ try {
     await hide('grass', s.undergrowth.grass)
     await hide('terrain', s.terrain.group)
     await hide('car', s.carView.group)
+    // A ghost six metres beside the car, where it takes up a lot of the picture.
+    const g = s.carView.ghost, c = s.car.body, p = c.translation(), q0 = c.rotation()
+    const run2 = { time: 1e9, pose: () => ({ x: p.x + 6, y: p.y, z: p.z + 6, q: [q0.x, q0.y, q0.z, q0.w], steer: 0 }) }
+    // On and off in turns, because the difference is smaller than what the computer does on its own.
+    const more = []
+    for (let i = 0; i < 24; i++) {
+      const pair = [null, run2].map((r) => { g.run = r; run(2); return run(6) })
+      more.push(pair[1] - pair[0])
+      await new Promise((r) => setTimeout(r))
+    }
+    g.run = null
+    out.ghost = +more.sort((a, b) => a - b)[12].toFixed(2)
     await hide('far trees', s.forest.far.mesh)
     await without('shadows', () => { s.renderer.shadowMap.autoUpdate = false }, () => { s.renderer.shadowMap.autoUpdate = true })
     const q = s.quality

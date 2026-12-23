@@ -1,19 +1,20 @@
 import type { View } from '../render/cameraRig'
 import type { QualityName } from '../render/quality'
-import { ROUTES } from '../world/routes'
-import { ownsCar, ownsPaint, type Best, type Bests } from './medals'
+import { EVERY_ROUTE, ROUTES } from '../world/routes'
+import { ownsCar, ownsPaint, ownsRoute, type Best, type Logbook } from './medals'
 import { VEHICLES } from './vehicles'
 
-export interface Save {
+export interface Save extends Logbook {
   route: string
   vehicle: string
   /** Chosen paint per vehicle. */
   paint: Record<string, number>
-  best: Bests
   quality: QualityName
   /** 0 to 1. */
   volume: number
   view: View
+  /** Whether your best run drives along. */
+  ghost: boolean
   /** Whether the keys were explained already. */
   taught: boolean
 }
@@ -21,7 +22,7 @@ export interface Save {
 const KEY = 'timberline-4x4'
 
 const fresh = (small: boolean): Save => ({
-  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', taught: false,
+  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, clean: [], quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', ghost: true, taught: false,
 })
 
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -36,13 +37,13 @@ export const parseSave = (text: string | null, small = false): Save => {
     return s
   }
   if (typeof raw !== 'object' || raw === null) return s
-  if (ROUTES.some((r) => r.id === raw.route)) s.route = raw.route as string
   if (['low', 'medium', 'high'].includes(raw.quality as string)) s.quality = raw.quality as QualityName
   if (['chase', 'far', 'hood'].includes(raw.view as string)) s.view = raw.view as View
   if (number(raw.volume)) s.volume = Math.min(1, Math.max(0, raw.volume))
+  s.ghost = raw.ghost !== false
   s.taught = raw.taught === true
   const all = (raw.best ?? {}) as Record<string, unknown>
-  for (const r of ROUTES) {
+  for (const r of EVERY_ROUTE) {
     const read = (from: unknown): Best | null => {
       const b = (from as Record<string, Partial<Best>> | null | undefined)?.[r.id]
       return b && number(b.time) && b.time > 0 && Array.isArray(b.splits) && b.splits.length === r.controls + 1 && b.splits.every(number) ? { time: b.time, splits: b.splits } : null
@@ -56,11 +57,13 @@ export const parseSave = (text: string | null, small = false): Save => {
     const car = (all[r.id] as { vehicle?: unknown } | undefined)?.vehicle
     if (old && VEHICLES.some((v) => v.id === car)) (s.best[car as string] ??= {})[r.id] ??= old
   }
+  if (Array.isArray(raw.clean)) s.clean = VEHICLES.map((v) => v.id).filter((id) => (raw.clean as unknown[]).includes(id))
   // Only what you have won.
-  if (VEHICLES.some((v) => v.id === raw.vehicle && ownsCar(s.best, v))) s.vehicle = raw.vehicle as string
+  if (EVERY_ROUTE.some((r) => r.id === raw.route && ownsRoute(s, r))) s.route = raw.route as string
+  if (VEHICLES.some((v) => v.id === raw.vehicle && ownsCar(s, v))) s.vehicle = raw.vehicle as string
   for (const v of VEHICLES) {
     const p = (raw.paint as Record<string, unknown> | undefined)?.[v.id]
-    if (number(p) && v.paints[p] && ownsPaint(s.best, v, v.paints[p])) s.paint[v.id] = p
+    if (number(p) && v.paints[p] && ownsPaint(s, v, v.paints[p])) s.paint[v.id] = p
   }
   return s
 }

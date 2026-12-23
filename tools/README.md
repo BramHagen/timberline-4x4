@@ -2,7 +2,7 @@
 
 Not needed to play or build the game.
 
-- `vehicles/`: Blender scripts that model the three vehicles. Run `build.sh`.
+- `vehicles/`: Blender scripts that model the vehicles. Run `build.sh`.
 - `assets/`: turn Poly Haven downloads into the textures in `public/`.
 - `play.mjs`: plays the whole game in Chrome with the autopilot and photographs every screen.
 - `phone.mjs`: pictures of every screen at real phone sizes, and checks that nothing on the driving screen overlaps and that quick double taps only steer.
@@ -10,8 +10,9 @@ Not needed to play or build the game.
 - `listen.mjs`: records what the game plays, every sound on its own track, so you can measure it. Run one at a time.
 - `weather.mjs`: drives several routes in one browser, chosen through the menu, and takes pictures.
 - `loading.mjs`: how long it takes before you see the menu, the map and the car, on a first and a second visit.
-- `fits.mjs`: checks the menu at many window sizes. With `LOCKED=1` it looks at the car you still have to win.
-- `prizes.mjs`: wins the car and the gold paint, and checks that you cannot drive with them before that.
+- `fits.mjs`: checks the menu at many window sizes. With `LOCKED=car`, `night` or `paint` it looks at one you still have to win.
+- `prizes.mjs`: wins the car and the gold paint (a mirror, see `MIRROR` in `src/render/carView.ts`), and checks that you cannot drive with them before that.
+- `unlocks.mjs`: the same for the night routes, platinum, the creator medal, the hidden car and the other paints, and checks the ghost car.
 - `menu.mjs`: pictures of the start screen for every route.
 - `shot.mjs`: pictures at chosen moments. `perf.mjs`: what every part of the scene costs per frame.
 

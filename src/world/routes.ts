@@ -66,6 +66,12 @@ export interface RouteConfig {
   sky: SkyConfig
   /** Finish times in seconds for gold, silver and bronze. */
   medals: [number, number, number]
+  /** An even faster time, for who has gold already. */
+  platinum: number
+  /** The time of who made this game, with the Drover. For who has platinum already. Not driven at night yet. */
+  creator?: number
+  /** Set on a route by night: the same trail as this one by day. */
+  dayOf?: string
 }
 
 export const ROUTES: RouteConfig[] = [
@@ -108,6 +114,8 @@ export const ROUTES: RouteConfig[] = [
       minElevation: 24,
     },
     medals: [142, 185, 270],
+    platinum: 128,
+    creator: 108.9,
   },
   {
     id: 'ridge-run',
@@ -148,6 +156,8 @@ export const ROUTES: RouteConfig[] = [
       minElevation: 38,
     },
     medals: [178, 235, 330],
+    platinum: 160,
+    creator: 150.2,
   },
   {
     id: 'last-light',
@@ -188,6 +198,8 @@ export const ROUTES: RouteConfig[] = [
       minElevation: 17,
     },
     medals: [190, 255, 360],
+    platinum: 186,
+    creator: 182.1,
   },
   {
     id: 'deep-woods',
@@ -229,6 +241,8 @@ export const ROUTES: RouteConfig[] = [
       minElevation: 22,
     },
     medals: [335, 460, 670],
+    platinum: 275,
+    creator: 255.1,
   },
   {
     id: 'drizzle-loop',
@@ -270,6 +284,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [167, 218, 315],
+    platinum: 150,
+    creator: 124.2,
   },
   {
     id: 'muddy-hollow',
@@ -312,6 +328,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [191, 252, 355],
+    platinum: 172,
+    creator: 143.5,
   },
   {
     id: 'night-rain',
@@ -354,6 +372,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [216, 288, 405],
+    platinum: 194,
+    creator: 186.3,
   },
   {
     id: 'high-water',
@@ -397,6 +417,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [320, 440, 640],
+    platinum: 262,
+    creator: 220.1,
   },
   {
     id: 'first-snow',
@@ -438,6 +460,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [170, 221, 322],
+    platinum: 164,
+    creator: 158.5,
   },
   {
     id: 'white-ridge',
@@ -478,6 +502,8 @@ export const ROUTES: RouteConfig[] = [
       minElevation: 32,
     },
     medals: [218, 288, 404],
+    platinum: 196,
+    creator: 161.5,
   },
   {
     id: 'blizzard',
@@ -520,6 +546,8 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [236, 315, 445],
+    platinum: 212,
+    creator: 172.5,
   },
   {
     id: 'whiteout',
@@ -563,5 +591,43 @@ export const ROUTES: RouteConfig[] = [
       overcast: true,
     },
     medals: [375, 515, 750],
+    platinum: 308,
+    creator: 225.1,
   },
 ]
+
+/** Moonlight: enough to see where the forest is, not enough to see the trees. */
+const MOON: SkyConfig = {
+  id: 'moonlight',
+  sunColor: [0.62, 0.76, 1.0],
+  sunIntensity: 1.1,
+  ambient: 0.85,
+  fogColor: [0.06, 0.085, 0.135],
+  fogSun: [0.11, 0.15, 0.22],
+  fogDensity: 0.0045,
+  mist: 0.7,
+  exposure: 1.6,
+  night: 1,
+  minElevation: 30,
+  level: 0.14,
+}
+
+const byNight = (day: string, id: string, name: string, blurb: string, sky: Partial<SkyConfig> = {}): RouteConfig => {
+  const r = ROUTES.find((o) => o.id === day)!
+  // The same times as by day: who has won these knows the trail by heart.
+  return { ...r, id, name, blurb, dayOf: day, sky: { ...MOON, ...sky }, creator: undefined }
+}
+
+/** The dry routes in the dark. You win them, and they are extra: the medals of the twelve routes above count for the paint. */
+export const NIGHTS: RouteConfig[] = [
+  byNight('morning-loop', 'midnight-loop', 'Midnight loop', 'Morning loop under the stars. You know the way, now find it in the dark.'),
+  byNight('ridge-run', 'moonlit-ridge', 'Moonlit ridge', 'Ridge run in cold moonlight. The bends come up faster than you remember.'),
+  byNight('last-light', 'lights-out', 'Lights out', 'Last light, hours later. Between these trees there are only your headlights.', { sunIntensity: 0.7, fogDensity: 0.007 }),
+  byNight('deep-woods', 'dark-woods', 'Dark woods', 'Deep woods at night. No trail, no light, only the map and the arrow.', { fogDensity: 0.007, mist: 1.2 }),
+]
+export const EVERY_ROUTE = [...ROUTES, ...NIGHTS]
+
+/** How the menu groups the routes. */
+export type Group = Weather | 'night'
+export const GROUPS: [Group, string][] = [...WEATHERS, ['night', 'Night']]
+export const groupOf = (r: RouteConfig): Group => (r.dayOf ? 'night' : r.weather)

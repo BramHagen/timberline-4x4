@@ -5,6 +5,7 @@ import type { Paint, VehicleSpec } from '../game/vehicles'
 import type { Impact, Vehicle } from '../physics/vehicle'
 import { loadModel } from './assets'
 import { patch, shared } from './atmosphere'
+import { GhostView } from './ghostView'
 
 /** Every material on the car: colour, roughness, metalness and clear coat. */
 const SURFACES: Record<string, [r: number, g: number, b: number, rough: number, metal: number, coat: number]> = {
@@ -24,12 +25,15 @@ const SURFACES: Record<string, [r: number, g: number, b: number, rough: number, 
   plate: [0.8, 0.6, 0.07, 0.5, 0, 0],
   wood: [0.2, 0.13, 0.07, 0.85, 0, 0],
 }
+/** Roughness, metalness and clear coat of special paint. A coat below zero means paint without lacquer, and at -2 it gets a pattern. */
+const FINISHES: Record<NonNullable<Paint['finish']>, [rough: number, metal: number, coat: number]> = { metal: [0.05, 1, 1], matt: [0.58, 0, -1], camo: [0.72, 0, -2] }
 const NAMES = Object.keys(SURFACES)
 const indexOf = (name: string) => Math.max(0, NAMES.indexOf(name.replace(/\.\d+$/, '')))
 
 interface Model {
   body: THREE.BufferGeometry
-  glass: THREE.BufferGeometry
+  /** Not every car has windows. */
+  glass: THREE.BufferGeometry | null
   wheel: THREE.BufferGeometry
   spare: THREE.Matrix4 | null
 }
@@ -68,7 +72,7 @@ export const loadCar = (spec: VehicleSpec): Promise<Model> => {
         else if ((mesh.material as THREE.Material).name.startsWith('glass')) list.glass.push(mesh)
         else list.body.push(mesh)
       })
-      return { body: merge(list.body), glass: merge(list.glass), wheel: merge(list.wheel), spare }
+      return { body: merge(list.body), glass: list.glass.length ? merge(list.glass) : null, wheel: merge(list.wheel), spare }
     })()
     models.set(spec.id, found)
     found.catch(() => models.delete(spec.id))
@@ -84,6 +88,38 @@ float noise3(vec3 p) {
              mix(mix(cell(i + vec3(0,0,1)), cell(i + vec3(1,0,1)), f.x), mix(cell(i + vec3(0,1,1)), cell(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`
 
+/**
+ * Gold paint is a mirror. Where the reflected ray ends decides what you see: the road, the trees beside you or the sky.
+ * Those are places in the world, so the picture slides over the car while you drive. Real reflections would mean drawing the forest again.
+ */
+const MIRROR = /* glsl */ `
+vec3 mirrored(vec3 n, vec3 toEye) {
+  vec3 r = transformDirectionByInverseViewMatrix(reflect(-toEye, n), viewMatrix);
+  // Sheets of metal bulge a little and are never perfectly flat, so one door shows road, trees and sky.
+  r += (vec3(noise3(vLocal * 1.7), noise3(vLocal * 1.7 + 17.0), noise3(vLocal * 1.7 + 31.0)) - 0.5) * 0.22;
+  r.y += (vLocal.y - 0.85) * 0.7;
+  r = normalize(r);
+  float level = max(length(r.xz), 0.001);
+  vec2 way = r.xz / level;
+  // The picture of the sky has its own trees up to 32 degrees, so look over them.
+  vec3 sky = textureLod(envMap, envMapRotation * normalize(vec3(way.x, max(r.y / level, 0.62), way.y)), 0.0).rgb * 2.1;
+  // Trees stand eight metres away and close nine metres above you, except where the forest is open.
+  float far = min(8.0 / level, 9.0 / max(r.y, 0.01));
+  vec2 at = vWorld.xz + r.xz * far;
+  float high = r.y * far;
+  float leaves = noise3(vec3(at * 1.1, high * 0.3)) * 0.65 + noise3(vec3(at * 3.1, high * 1.1)) * 0.35;
+  // Branches high above you are softer than the trunks beside you.
+  float open = 0.26 + high * 0.006 + groundLight(at).z * 0.2;
+  vec3 wood = textureLod(envMap, envMapRotation * normalize(vec3(way.x, 0.12, way.y)), 2.0).rgb * mix(0.6, 0.35, uSnow);
+  vec3 seen = mix(sky, wood, smoothstep(open - 0.04 - high * 0.018, open + 0.06 + high * 0.022, leaves));
+  // The road, with the spots where the sun gets through. Far away the stones blend together, or they turn into thin lines.
+  float reach = min(max(vLocal.y, 0.15) / max(-r.y, 0.01), 25.0);
+  vec2 spot = vWorld.xz + r.xz * reach;
+  float stones = mix(noise3(vec3(spot * 2.2, 1.0)), 0.5, smoothstep(1.0, 6.0, reach));
+  vec3 road = textureLod(envMap, envMapRotation * vec3(0.0, -1.0, 0.0), 3.0).rgb * (0.5 + stones) * (1.0 + 5.0 * groundLight(spot).w * (1.0 - uSnow));
+  return mix(seen, road, smoothstep(0.03, -0.05, r.y)) * envMapIntensity;
+}`
+
 /** Keeps the original shape, so dents can be pushed in and knocked out again. */
 class Dents {
   private readonly p0: Float32Array
@@ -91,12 +127,17 @@ class Dents {
   private readonly c0: Float32Array
   private readonly mark: THREE.BufferAttribute
   private readonly work: THREE.BufferGeometry
+  /** The same shape, but always without dents. */
+  readonly smooth: THREE.BufferGeometry
   dirty = false
 
   constructor(private readonly g: THREE.BufferGeometry) {
     const p = g.attributes.position as THREE.BufferAttribute
     this.p0 = (p.array as Float32Array).slice()
     this.n0 = (g.attributes.normal.array as Float32Array).slice()
+    this.smooth = new THREE.BufferGeometry().setIndex(g.index)
+    this.smooth.setAttribute('position', new THREE.BufferAttribute(this.p0, 3))
+    this.smooth.setAttribute('normal', new THREE.BufferAttribute(this.n0, 3))
     this.mark = new THREE.BufferAttribute(new Float32Array(p.count), 1)
     g.setAttribute('aDent', this.mark)
     // Normals worked out from the bare triangles, before and after a hit. The difference is added to the real ones.
@@ -166,12 +207,14 @@ const dentsOf = (g: THREE.BufferGeometry) => {
 /** The car you see: body, glass, four turning wheels, dirt, dents and lights. */
 export class CarView {
   readonly group = new THREE.Group()
+  /** Your best run in the same car. */
+  readonly ghost: GhostView
   /** Mud on the car, 0 to 1. */
   dirt = 0.12
   lights = false
   private readonly wheels: THREE.InstancedMesh
   private readonly bodyDents: Dents
-  private readonly glassDents: Dents
+  private readonly glassDents: Dents | null
   private readonly uniforms = {
     uTint: { value: NAMES.map((n) => new THREE.Vector3(...(SURFACES[n].slice(0, 3) as [number, number, number]))) },
     uSurf: { value: NAMES.map((n) => new THREE.Vector3(...(SURFACES[n].slice(3) as [number, number, number]))) },
@@ -192,18 +235,20 @@ export class CarView {
     paint: Paint,
   ) {
     this.bodyDents = dentsOf(model.body)
-    this.glassDents = dentsOf(model.glass)
+    this.glassDents = model.glass && dentsOf(model.glass)
     this.repair()
     const body = new THREE.Mesh(model.body, this.solid(false))
-    const glass = new THREE.Mesh(model.glass, this.glass())
     this.wheels = new THREE.InstancedMesh(model.wheel, this.solid(true), model.spare ? 5 : 4)
     if (model.spare) this.wheels.setMatrixAt(4, model.spare)
     for (const m of [body, this.wheels]) m.castShadow = m.receiveShadow = true
-    for (const m of [body, this.wheels, glass]) {
-      m.frustumCulled = false
-      this.group.add(m)
+    this.group.add(body, this.wheels)
+    if (model.glass) {
+      const glass = new THREE.Mesh(model.glass, this.glass())
+      glass.renderOrder = 12
+      this.group.add(glass)
     }
-    glass.renderOrder = 12
+    for (const m of this.group.children) m.frustumCulled = false
+    this.ghost = new GhostView(spec, this.bodyDents.smooth, model.wheel, model.spare)
     this.setPaint(paint)
   }
 
@@ -213,12 +258,15 @@ export class CarView {
     else this.uniforms.uSoil.value.set(0.135, 0.098, 0.064)
   }
 
-  setPaint({ color, metal }: Paint) {
+  setPaint({ color, finish }: Paint) {
     const c = new THREE.Color(color)
-    const at = indexOf('paint')
-    this.uniforms.uTint.value[at].set(c.r, c.g, c.b)
-    const [rough, metalness, coat] = metal ? [0.12, 1, 1] : SURFACES.paint.slice(3)
-    this.uniforms.uSurf.value[at].set(rough, metalness, coat)
+    const { roofShade } = this.spec
+    const surface = finish ? FINISHES[finish] : (SURFACES.paint.slice(3) as [number, number, number])
+    for (const [name, shade] of [['paint', 1], ['roofpaint', roofShade]] as const) {
+      if (!shade) continue
+      this.uniforms.uTint.value[indexOf(name)].set(c.r, c.g, c.b).multiplyScalar(shade)
+      this.uniforms.uSurf.value[indexOf(name)].set(...surface)
+    }
   }
 
   private solid(wheel: boolean) {
@@ -246,7 +294,14 @@ vTint = uTint[kind]; vSurf = uSurf[kind]; vGlow = uGlow[kind]; vLocal = position
           `#include <common>
 uniform float uDirt; uniform vec3 uSoil; uniform float uOpen; varying float vShade;
 varying vec3 vTint; varying vec3 vSurf; varying vec3 vGlow; varying vec3 vLocal; varying float vDent; varying float vUp;
-${NOISE}`,
+${NOISE}
+// Soft patches, sprayed one colour over the other.
+vec3 camouflage(vec3 p, vec3 base) {
+  p += (vec3(noise3(p * 3.1), noise3(p * 3.1 + 17.0), noise3(p * 3.1 + 31.0)) - 0.5) * 0.35;
+  base = mix(base, vec3(0.040, 0.062, 0.026), smoothstep(0.50, 0.53, noise3(p * vec3(1.9, 2.6, 1.5) + 5.0)));
+  base = mix(base, vec3(0.085, 0.050, 0.026), smoothstep(0.58, 0.61, noise3(p * vec3(2.2, 3.0, 1.7) + 23.0)));
+  return mix(base, vec3(0.011, 0.012, 0.010), smoothstep(0.66, 0.69, noise3(p * vec3(2.6, 3.4, 2.0) + 41.0)));
+}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -254,24 +309,38 @@ ${NOISE}`,
 float grit = noise3(vLocal * 5.0) * 0.55 + noise3(vLocal * 19.0) * 0.3 + noise3(vLocal * 61.0) * 0.15;
 float reach = ${wheel ? '0.95' : '1.35 - smoothstep(0.35, 1.0 + uDirt * 0.9, vLocal.y) * 1.25 + max(vUp, 0.0) * 0.12'};
 float dirt = smoothstep(0.42, 0.95, uDirt * reach + (grit - 0.5) * 0.75 + uDirt * 0.18) * 0.92;
-float bare = smoothstep(0.35, 0.6, vDent * (0.45 + grit * 1.1)) * step(0.5, vSurf.z);
-diffuseColor.rgb = mix(mix(vTint, vec3(0.16, 0.155, 0.15), bare * 0.8), uSoil * (0.7 + grit * 0.6), dirt);`,
+float bare = smoothstep(0.35, 0.6, vDent * (0.45 + grit * 1.1)) * step(0.5, abs(vSurf.z));
+vec3 paint = vTint;
+if (vSurf.z < -1.5) paint = camouflage(vLocal, vTint);
+diffuseColor.rgb = mix(mix(paint, vec3(0.16, 0.155, 0.15), bare * 0.8), uSoil * (0.7 + grit * 0.6), dirt);`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(vSurf.x, 0.6, bare), 0.95, dirt);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.5, bare) * (1.0 - dirt);')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow * (1.0 - dirt * 0.6);')
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vSurf.z * (1.0 - dirt) * (1.0 - bare);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= max(vSurf.z, 0.0) * (1.0 - dirt) * (1.0 - bare);')
+        .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${wheel ? '' : MIRROR}`)
+        .replace(
+          '#include <lights_fragment_maps>',
+          wheel
+            ? '#include <lights_fragment_maps>\nfloat gild = 0.0;'
+            : `#include <lights_fragment_maps>
+// Only gold paint is both metal and lacquered.
+float gild = step(0.5, vSurf.y * vSurf.z) * (1.0 - dirt) * (1.0 - bare);
+if (gild > 0.0) {
+  vec3 seen = mirrored(geometryNormal, geometryViewDir);
+  radiance = mix(radiance, seen * mix(2.6, 1.6, uSnow), gild);
+  clearcoatRadiance = mix(clearcoatRadiance, seen, gild);
+}`,
+        )
         .replace(
           '#include <aomap_fragment>',
           `#include <aomap_fragment>
 float ambientOcclusion = clamp(vShade * 1.08, 0.0, 1.0);
-reflectedLight.indirectDiffuse *= uOpen * ambientOcclusion; reflectedLight.indirectSpecular *= uOpen * mix(1.0, ambientOcclusion, 0.7);
+reflectedLight.indirectDiffuse *= uOpen * ambientOcclusion; reflectedLight.indirectSpecular *= mix(uOpen, 1.0, gild * 0.6) * mix(1.0, ambientOcclusion, 0.7);
 clearcoatSpecularIndirect *= mix(0.45, 1.25, uOpen) * mix(1.0, ambientOcclusion, 0.7);
 reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, 0.5);
-// Only gold paint is both metal and lacquered. A forest is a dark thing to mirror, so it gets more of it, and fewer sparks from the sun along its edges.
-float gild = step(0.5, vSurf.y * vSurf.z) * (1.0 - dirt) * (1.0 - bare);
-reflectedLight.indirectSpecular *= 1.0 + 2.2 * gild;
-reflectedLight.directSpecular *= 1.0 - 0.75 * gild;`,
+// Fewer sparks from the sun along the edges of gold.
+reflectedLight.directSpecular *= 1.0 - 0.4 * gild;`,
         )
     })
     return m
@@ -317,12 +386,12 @@ diffuseColor.a = clamp(diffuseColor.a + dot(shine, vec3(0.2)), 0.0, 1.0);
     const depth = clamp(0.03 + i.damage * 0.008, 0.03, 0.24)
     const radius = clamp(0.35 + i.damage * 0.014, 0.35, 0.85)
     this.bodyDents.hit(at, depth, radius)
-    this.glassDents.hit(at, depth, radius)
+    this.glassDents?.hit(at, depth, radius)
   }
 
   repair() {
     this.bodyDents.repair()
-    this.glassDents.repair()
+    this.glassDents?.repair()
   }
 
   update(car: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion, dt: number, light: { open: number; sun: number }) {
@@ -357,6 +426,7 @@ diffuseColor.a = clamp(diffuseColor.a + dot(shine, vec3(0.2)), 0.0, 1.0);
   dispose() {
     for (const o of this.group.children) ((o as THREE.Mesh).material as THREE.Material).dispose()
     this.wheels.dispose()
+    this.ghost.dispose()
   }
 }
 const FLIP = new THREE.Matrix4().makeRotationY(Math.PI)

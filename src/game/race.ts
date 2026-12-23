@@ -25,6 +25,9 @@ export interface Result {
   medal: Medal | null
 }
 
+/** Nothing you could see on the car. */
+export const unharmed = (r: Result): boolean => r.damage < 1
+
 export interface RaceEvents {
   /** 3, 2, 1 and then 0 for go. */
   count?(n: number): void

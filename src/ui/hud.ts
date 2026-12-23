@@ -1,11 +1,16 @@
 import { clamp } from '../core/math'
 import { clockText, gapText, type Race } from '../game/race'
-import type { Best } from '../game/medals'
+import { goalsFor, MEDALS, type Best } from '../game/medals'
 import type { Input } from '../input/input'
 import { h, icon, ownTouch, setText } from './dom'
 import { MAP, trailPath, type RouteMap } from './map'
 
 const SVG = 'http://www.w3.org/2000/svg'
+
+interface Spot {
+  x: number
+  z: number
+}
 
 /** Everything on screen while driving. */
 export class Hud {
@@ -32,6 +37,8 @@ export class Hud {
   private map: RouteMap | null = null
   private course: Path2D | null = null
   private best: Best | null = null
+  /** Times to beat, the fastest first. */
+  private goals: ReturnType<typeof goalsFor> = []
   private quietAt = 0
   private hinting = false
   private skip = 0
@@ -93,6 +100,7 @@ export class Hud {
   start(map: RouteMap, best: Best | null, dusk: boolean, teach: boolean) {
     this.map = map
     this.best = best
+    this.goals = goalsFor(map.world.cfg, best)
     this.root.classList.toggle('dusk', dusk)
     this.lesson.hidden = !teach
     this.wild = map.world.cfg.wild === true
@@ -149,14 +157,13 @@ export class Hud {
     this.dash.classList.add('hit')
   }
 
-  update(race: Race, heading: number) {
+  update(race: Race, heading: number, ghost: Spot | null) {
     const { car, world } = race
     const touch = this.input.usesTouch
     this.root.classList.toggle('touch', touch)
     setText(this.time, clockText(race.time))
-    const goals = world.cfg.medals
-    const k = goals.findIndex((m) => race.time <= m)
-    setText(this.target, k < 0 ? (touch ? 'No medal' : 'No medal left') : `${['Gold', 'Silver', 'Bronze'][k]} ${touch ? '' : 'until '}${clockText(goals[k], 0)}`)
+    const goal = this.goals.find(([, t]) => race.time <= t)
+    setText(this.target, !goal ? (touch ? 'No medal' : 'No medal left') : `${touch && goal[0] === 'platinum' ? 'Plat.' : MEDALS[goal[0]]} ${touch ? '' : 'until '}${clockText(goal[1], goal[0] === 'creator' && !touch ? 1 : 0)}`)
 
     const p = car.body.translation()
     const c = world.controls[race.next]
@@ -192,11 +199,11 @@ export class Hud {
       this.quietAt = 0
       this.hinting = false
     }
-    if (this.skip++ % 2 === 0) this.drawMini(race, heading, p.x, p.z)
+    if (this.skip++ % 2 === 0) this.drawMini(race, heading, p, ghost)
   }
 
   /** The same printed map, turned so that up is where you are going. */
-  private drawMini(race: Race, heading: number, wx: number, wz: number) {
+  private drawMini(race: Race, heading: number, { x: wx, z: wz }: Spot, ghost: Spot | null) {
     const { map, mini } = this
     if (!map || !this.course) return
     const size = Math.round(mini.clientWidth * Math.min(2, devicePixelRatio))
@@ -231,6 +238,15 @@ export class Hud {
       }
       g.stroke()
     })
+    if (ghost) {
+      g.beginPath()
+      g.arc(map.x(ghost.x), map.y(ghost.z), 7 * px, 0, 7)
+      g.fillStyle = '#ffffff'
+      g.strokeStyle = MAP.ink
+      g.lineWidth = 3 * px
+      g.fill()
+      g.stroke()
+    }
     g.setTransform(1, 0, 0, 1, size / 2, size * 0.66)
     const u = size / 230
     g.beginPath()

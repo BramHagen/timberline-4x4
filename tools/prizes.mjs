@@ -5,12 +5,13 @@ const [base, out, part, vehicle = 'warden'] = process.argv.slice(2)
 const [width, height] = (process.env.SIZE ?? '390x664').split('x').map(Number)
 const touch = Math.min(width, height) < 500
 const ROUTES = [['morning-loop', 10], ['ridge-run', 12], ['last-light', 14], ['deep-woods', 8], ['drizzle-loop', 10], ['muddy-hollow', 12], ['night-rain', 14], ['high-water', 8], ['first-snow', 10], ['white-ridge', 12], ['blizzard', 14], ['whiteout', 8]]
-/** Gold on some routes: 100 seconds is fast enough for all of them. */
+/** Gold or better on some routes: 100 seconds is fast enough for all of them. */
 const gold = (from, to) => Object.fromEntries(ROUTES.slice(from, to).map(([id, controls]) => [id, { time: 100, splits: Array.from({ length: controls + 1 }, (_, i) => 9 * (i + 1)) }]))
 const saves = {
   locked: { vehicle: 'drover', best: { warden: gold(1, 4), drover: gold(1, 2) } },
   car: { vehicle: 'warden', best: { warden: gold(1, 4), drover: gold(1, 3) } },
-  paint: { vehicle, best: { [vehicle]: gold(1, 12) } },
+  // Another car has the first route, or this gold would open the night routes as well.
+  paint: { vehicle, best: { meridian: gold(0, 1), [vehicle]: gold(1, 12) } },
 }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
 const say = (what, good, more = '') => console.log(part, `${width}x${height}`, good ? 'ok   ' : 'WRONG', what, more)
@@ -42,7 +43,7 @@ try {
     await shot('car')
     await page.click('[aria-label="Next vehicle"]')
     await shown('warden')
-    const medals = await page.locator('.route .medal.gold').count()
+    const medals = await page.locator('.route .medal:is(.gold, .platinum)').count()
     say('the list shows the medals of this car', medals === 3 && (await page.textContent('.tally')).startsWith('3/12'), `${medals} gold`)
     await page.click('.paints .metal input')
     const look = () => page.evaluate(() => stage.carView.uniforms.uSurf.value[0].y)

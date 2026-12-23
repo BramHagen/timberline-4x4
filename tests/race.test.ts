@@ -73,7 +73,7 @@ describe('controls', () => {
     expect(r.splits).toHaveLength(3)
     expect(r.time).toBe(r.splits[2])
     expect([...r.splits].sort((a, b) => a - b)).toEqual(r.splits)
-    expect(r).toMatchObject({ medal: 'gold', wrecks: 0, resets: 0, damage: 0 })
+    expect(r).toMatchObject({ medal: 'creator', wrecks: 0, resets: 0, damage: 0 })
   })
   it('do not count when you drive around the posts, and you hear about it once', () => {
     const missed = vi.fn()

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Autopilot } from '../../src/game/autopilot'
+import { Race } from '../../src/game/race'
 import { VEHICLES } from '../../src/game/vehicles'
 import { initPhysics, PhysicsWorld, RAPIER, STEP } from '../../src/physics/physics'
 import { Vehicle } from '../../src/physics/vehicle'
@@ -28,6 +29,24 @@ export const groundError = (w: World) => {
 export const sameWorld = (a: World, b: World) => {
   const same = (p: Float32Array, q: Float32Array) => p.length === q.length && p.every((v, i) => v === q[i])
   return same(a.trees, b.trees) && same(a.heights, b.heights) && same(a.trail.x, b.trail.x)
+}
+
+/** The heaviest car with the least power for its weight, driven briskly over the whole route. */
+export const platinumRun = (w: World, pace: number): Race => {
+  const slowest = [...VEHICLES].sort((a, b) => a.power / a.mass - b.power / b.mass)[0]
+  const phys = new PhysicsWorld(w)
+  const car = new Vehicle(slowest, phys)
+  const pilot = new Autopilot(w, pace)
+  const race = new Race(w, car)
+  car.place(w.start.x, w.start.y + 0.3, w.start.z, w.start.heading)
+  while (race.phase !== 'finished' && race.time < 500) {
+    const input = pilot.drive(car)
+    car.step(race.steerable(input))
+    race.step(STEP, input)
+  }
+  phys.free()
+  console.info(`${w.cfg.id} ${slowest.id} briskly: ${race.time.toFixed(0)} s, platinum is ${w.cfg.platinum} s`)
+  return race
 }
 
 /** Everything a route has to get right. Each route has its own test file, so they run side by side. */
@@ -136,6 +155,10 @@ export const testRoute = (id: string) => {
       // Gold is hard but possible: this careful driver must be close to it.
       expect(time).toBeLessThan(cfg.medals[1])
       phys.free()
+    })
+
+    it('has a platinum time that even the slowest car can beat', () => {
+      expect(platinumRun(w, 1).time).toBeLessThan(cfg.platinum)
     })
   })
 }

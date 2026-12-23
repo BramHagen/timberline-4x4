@@ -1,8 +1,8 @@
-import { goldsInAll, goldsWith, medalFor, ownsCar, ownsPaint, type Prize } from '../game/medals'
+import { DRY, dryGolds, EXTREME, extremesWith, goldsInAll, goldsWith, knownCars, medalFor, MEDALS, ownsCar, ownsPaint, ownsRoute, type Prize } from '../game/medals'
 import { clockText } from '../game/race'
 import type { Save } from '../game/save'
 import { statsOf, VEHICLES, type Paint, type VehicleSpec, type VehicleStats } from '../game/vehicles'
-import { ROUTES, WEATHERS, type RouteConfig } from '../world/routes'
+import { EVERY_ROUTE, groupOf, GROUPS, ROUTES, type RouteConfig } from '../world/routes'
 import { Recent, sheetFor, worldFor } from '../world/worlds'
 import { h, icon } from './dom'
 import { drawCourse, routeMap, type RouteMap } from './map'
@@ -12,7 +12,6 @@ const maps = new Recent<Promise<RouteMap>>(4)
 export const mapFor = (cfg: RouteConfig): Promise<RouteMap> => maps.get(cfg.id, () => Promise.all([worldFor(cfg), sheetFor(cfg)]).then(([w, sheet]) => routeMap(w, sheet)))
 
 const STATS: [keyof VehicleStats, string][] = [['speed', 'Top speed'], ['acceleration', 'Acceleration'], ['handling', 'Handling'], ['offroad', 'Rough ground'], ['toughness', 'Toughness']]
-const LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
 
 export interface MenuEvents {
   route(cfg: RouteConfig): void
@@ -29,12 +28,14 @@ export class Menu {
   private readonly canvas = h<HTMLCanvasElement>('canvas')
   private readonly scale = h('p.scale')
   private readonly about = h('p.about', { 'aria-live': 'polite' })
-  private readonly weather = h('div.pick', { role: 'radiogroup', 'aria-label': 'Weather' })
+  private readonly weather = h('div.pick', { role: 'radiogroup', 'aria-label': 'Weather or night' })
   private readonly routes = h('div.routes', { role: 'radiogroup', 'aria-label': 'Route' })
   private readonly garage = h('section.garage', { 'aria-label': 'Vehicle' })
   private drawing = 0
   /** The car in the picture. It can be one you have not won yet, and those are never saved as your choice. */
   private looking: VehicleSpec
+  /** A route you still have to win, only to see it. */
+  private exploring: RouteConfig | null = null
   /** A colour you have not won yet, only to see it. */
   private trying: Paint | null = null
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -54,7 +55,7 @@ export class Menu {
   }
 
   get route(): RouteConfig {
-    return ROUTES.find((r) => r.id === this.save.route)!
+    return this.exploring ?? EVERY_ROUTE.find((r) => r.id === this.save.route)!
   }
   get vehicle(): VehicleSpec {
     return this.looking
@@ -62,16 +63,21 @@ export class Menu {
   get paint(): Paint {
     return this.trying ?? this.vehicle.paints[this.save.paint[this.vehicle.id] ?? 0]
   }
-  /** False for a car you still have to win. */
+  /** False for a car or a route you still have to win. */
   get ready(): boolean {
-    return ownsCar(this.save.best, this.vehicle)
+    return ownsCar(this.save, this.vehicle) && ownsRoute(this.save, this.route)
   }
 
   /** Puts something you just won in the picture, ready to drive. */
-  take({ vehicle, paint }: Prize) {
+  take(prize: Prize) {
+    if (prize.is === 'night') {
+      this.save.route = EVERY_ROUTE.find((r) => r.dayOf === this.route.id)!.id
+      return
+    }
+    const { vehicle } = prize
     this.looking = vehicle
     this.save.vehicle = vehicle.id
-    if (paint) this.save.paint[vehicle.id] = vehicle.paints.indexOf(paint)
+    if (prize.is === 'paint') this.save.paint[vehicle.id] = vehicle.paints.indexOf(prize.paint)
   }
 
   show() {
@@ -87,27 +93,40 @@ export class Menu {
 
   hide() {
     this.root.hidden = true
-    this.trying = null
+    this.trying = this.exploring = null
     this.drawing++
   }
 
   private choose(r: RouteConfig) {
-    this.save.route = r.id
-    this.about.textContent = r.blurb
+    const open = this.ready
+    this.exploring = ownsRoute(this.save, r) ? null : r
+    if (!this.exploring) this.save.route = r.id
+    this.describe()
+    if (this.ready !== open) this.showVehicle()
     this.on.route(r)
     void this.showMap()
   }
 
+  private describe() {
+    const { route } = this
+    const best = this.save.best[this.vehicle.id]?.[route.id]
+    // There are more medals than three, but you only get to know the next one.
+    const medal = best && medalFor(route, best.time)
+    const secret = medal === 'gold' ? ` Platinum: ${clockText(route.platinum, 0)}.` : medal === 'platinum' && route.creator ? ` The creator's time: ${clockText(route.creator)}.` : ''
+    this.about.textContent = route.blurb + secret
+  }
+
   private showRoutes() {
-    const { weather, difficulty, blurb } = this.route
-    this.about.textContent = blurb
+    const { difficulty } = this.route
+    const group = groupOf(this.route)
+    this.describe()
     this.weather.replaceChildren(
-      ...WEATHERS.map(([id, name]) =>
-        h('label', null, h('input', {
-          type: 'radio', name: 'weather', value: id, checked: id === weather,
+      ...GROUPS.map(([id, name]) =>
+        h(`label${EVERY_ROUTE.some((r) => groupOf(r) === id && ownsRoute(this.save, r)) ? '' : '.shut'}`, null, h('input', {
+          type: 'radio', name: 'weather', value: id, checked: id === group,
           onchange: () => {
             // The same kind of route in other weather.
-            this.choose(ROUTES.find((r) => r.weather === id && r.difficulty === difficulty)!)
+            this.choose(EVERY_ROUTE.find((r) => groupOf(r) === id && r.difficulty === difficulty)!)
             this.showRoutes()
             this.weather.querySelector<HTMLElement>(':checked')?.focus({ preventScroll: true })
           },
@@ -115,17 +134,17 @@ export class Menu {
       ),
     )
     this.routes.replaceChildren(
-      ...ROUTES.filter((r) => r.weather === weather).map((r) => {
+      ...EVERY_ROUTE.filter((r) => groupOf(r) === group).map((r) => {
         const best = this.save.best[this.vehicle.id]?.[r.id]
         const medal = best && medalFor(r, best.time)
         return h(
           'label.route', null,
           h('input', {
-            type: 'radio', name: 'route', value: r.id, checked: r.id === this.save.route,
+            type: 'radio', name: 'route', value: r.id, checked: r === this.route,
             onchange: () => this.choose(r),
           }),
           h('strong', null, r.name),
-          h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span.unseen', null, ` ${LABEL[medal]}`) : null)),
+          h('span.facts', null, h('small', null, `${r.difficulty}, ${r.km.toFixed(1)} km`), h('small', null, h(`i.medal.${medal ?? 'none'}`), best ? h('b', null, clockText(best.time)) : `Gold: ${clockText(r.medals[0], 0)}`, medal ? h('span.unseen', null, ` ${MEDALS[medal]}`) : null)),
         )
       }),
     )
@@ -164,11 +183,11 @@ export class Menu {
   }
 
   private step(by: number) {
-    const i = VEHICLES.indexOf(this.vehicle)
-    const next = VEHICLES[(i + by + VEHICLES.length) % VEHICLES.length]
+    const cars = knownCars(this.save)
+    const next = cars[(cars.indexOf(this.vehicle) + by + cars.length) % cars.length]
     this.looking = next
     this.trying = null
-    if (this.ready) this.save.vehicle = next.id
+    if (ownsCar(this.save, next)) this.save.vehicle = next.id
     this.showVehicle(by)
     // Every car has its own medals.
     this.showRoutes()
@@ -177,7 +196,7 @@ export class Menu {
 
   private showVehicle(focus = 0) {
     const v = this.vehicle
-    const { best } = this.save
+    const log = this.save
     const stats = statsOf(v)
     const before = [...this.garage.querySelectorAll<HTMLElement>('.stat i')].map((i) => i.style.getPropertyValue('--v'))
     const bars = STATS.map(([key, name], k) => {
@@ -186,12 +205,17 @@ export class Menu {
       requestAnimationFrame(() => requestAnimationFrame(() => bar.style.setProperty('--v', stats[key].toFixed(3))))
       return h('div.stat', null, h('span', null, name), bar)
     })
-    const golds = goldsWith(best, v)
+    const golds = goldsWith(log, v)
     const kind = h('p')
+    const HOW = {
+      gold: `Win gold on all ${ROUTES.length} routes, now ${golds}`,
+      clean: 'Hard route without a scratch',
+      extreme: `Finish all ${EXTREME.length} Extreme routes, now ${extremesWith(log, v)}`,
+    }
     const describe = () =>
       kind.replaceChildren(
         ...(this.trying
-          ? [`Win gold on all ${ROUTES.length} routes, now ${golds}`]
+          ? [HOW[this.trying.prize!]]
           : [`${v.kind} `, h('span.tally', { title: `Gold on ${golds} of ${ROUTES.length} routes with this car` }, h('i.medal.gold'), h('span', null, `${golds}/${ROUTES.length}`), h('span.unseen', null, ' gold medals'))]),
       )
     describe()
@@ -205,8 +229,8 @@ export class Menu {
         h(
           'div.paints', { role: 'radiogroup', 'aria-label': 'Paint' },
           ...v.paints.map((p, i) => {
-            const mine = ownsPaint(best, v, p)
-            return h(`label${p.metal ? '.metal' : ''}`, { title: p.name, style: `--c:${p.color}` }, h('input', {
+            const mine = ownsPaint(log, v, p)
+            return h(`label${p.finish ? `.${p.finish}` : ''}`, { title: p.name, style: `--c:${p.color}` }, h('input', {
               type: 'radio', name: 'paint', checked: p === this.paint, 'aria-label': mine ? p.name : `${p.name}, not won yet`,
               onchange: () => {
                 this.trying = mine ? null : p
@@ -221,7 +245,9 @@ export class Menu {
       h('div.stats', null, ...bars),
       this.ready
         ? h('button.go', { onclick: () => this.on.drive() }, 'Drive')
-        : h('button.go.locked', { disabled: true }, icon('lock') as unknown as Node, h('b', null, `${goldsInAll(best)} of ${v.golds}`), h('span', null, ' gold medals to unlock')),
+        : h('button.go.locked', { disabled: true }, icon('lock') as unknown as Node, ...(ownsCar(log, v)
+          ? [h('b', null, `${dryGolds(log)} of ${DRY.length}`), h('span', null, ' dry routes with gold to unlock')]
+          : [h('b', null, `${goldsInAll(log)} of ${v.golds}`), h('span', null, ' gold medals to unlock')])),
     )
     if (focus) (focus < 0 ? prev : next).focus()
   }

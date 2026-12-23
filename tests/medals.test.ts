@@ -1,48 +1,126 @@
 import { describe, expect, it } from 'vitest'
-import { goldsInAll, goldsWith, medalFor, ownsCar, ownsPaint, wonBetween, type Bests } from '../src/game/medals'
-import { VEHICLES, type VehicleSpec } from '../src/game/vehicles'
-import { ROUTES } from '../src/world/routes'
+import { dryGolds, EXTREME, goalsFor, goldsInAll, goldsWith, knownCars, medalFor, ownsCar, ownsPaint, ownsRoute, wonBetween, type Bests, type Logbook } from '../src/game/medals'
+import { VEHICLES, type Paint, type VehicleSpec } from '../src/game/vehicles'
+import { NIGHTS, ROUTES, type RouteConfig } from '../src/world/routes'
 
-const [warden, meridian] = VEHICLES
+const [warden, meridian, drover] = VEHICLES
 const kestrel = VEHICLES.find((v) => v.id === 'kestrel')!
-const gold = (v: VehicleSpec) => v.paints.find((p) => p.name === 'Gold')!
+const original = VEHICLES.find((v) => v.id === 'original')!
+const paint = (v: VehicleSpec, prize: Paint['prize']) => v.paints.find((p) => p.prize === prize)!
+const log = (best: Bests = {}, clean: string[] = []): Logbook => ({ best, clean })
+const times = (list: RouteConfig[], time: (r: RouteConfig) => number): Bests[string] => Object.fromEntries(list.map((r) => [r.id, { time: time(r), splits: [] }]))
 /** Gold on the first routes of the list, a tenth too slow on the rest. */
-const runs = (n: number): Bests[string] => Object.fromEntries(ROUTES.map((r, i) => [r.id, { time: r.medals[0] + (i < n ? 0 : 0.1), splits: [] }]))
+const runs = (n: number): Bests[string] => times(ROUTES, (r) => r.medals[0] + (ROUTES.indexOf(r) < n ? 0 : 0.1))
 
 describe('medals', () => {
   it('belong to the car that won them', () => {
-    const best = { warden: runs(3), meridian: runs(1) }
-    expect([goldsWith(best, warden), goldsWith(best, meridian), goldsWith(best, kestrel)]).toEqual([3, 1, 0])
-    expect(goldsInAll(best)).toBe(4)
-    expect(medalFor(ROUTES[5], best.warden[ROUTES[5].id].time)).toBe('silver')
+    const mine = log({ warden: runs(3), meridian: runs(1) })
+    expect([goldsWith(mine, warden), goldsWith(mine, meridian), goldsWith(mine, kestrel)]).toEqual([3, 1, 0])
+    expect(goldsInAll(mine)).toBe(4)
+    expect(medalFor(ROUTES[5], mine.best.warden[ROUTES[5].id].time)).toBe('silver')
+  })
+  it('go up to the time of the creator, as the clock showed it', () => {
+    for (const r of ROUTES) {
+      expect([r.creator! - 5, r.creator! + 0.099, r.creator! + 0.101].map((t) => medalFor(r, t))).toEqual(['creator', 'creator', 'platinum'])
+      expect(r.platinum - r.creator!).toBeGreaterThan(3)
+    }
+    // Not driven yet.
+    for (const r of NIGHTS) expect(medalFor(r, 60)).toBe('platinum')
+    const best = log({ drover: times(ROUTES, (r) => r.creator! + 0.05) })
+    expect([goldsWith(best, drover), ownsPaint(best, drover, paint(drover, 'gold')), ownsCar(best, kestrel), ownsCar(best, original)]).toEqual([12, true, true, true])
+  })
+  it('only tell you about the next one', () => {
+    const r = ROUTES[0]
+    const shown = (time?: number) => goalsFor(r, time === undefined ? null : { time, splits: [] }).map(([m]) => m)
+    expect(shown()).toEqual(['gold', 'silver', 'bronze'])
+    expect(shown(r.medals[0] + 1)).toEqual(['gold', 'silver', 'bronze'])
+    expect(shown(r.medals[0])).toEqual(['platinum', 'gold', 'silver', 'bronze'])
+    expect(shown(r.platinum)).toEqual(['creator', 'platinum', 'gold', 'silver', 'bronze'])
+    expect(goalsFor(NIGHTS[0], { time: 60, splits: [] })[0][0]).toBe('platinum')
+  })
+  it('have a platinum one between gold and that, which counts as gold everywhere', () => {
+    for (const r of [...ROUTES, ...NIGHTS]) {
+      expect([r.platinum, r.platinum + 0.1, r.medals[0] + 0.1, r.medals[1] + 0.1, r.medals[2] + 0.1].map((t) => medalFor(r, t))).toEqual(['platinum', 'gold', 'silver', 'bronze', null])
+      // Worth a try, but not a present for who has gold.
+      expect(r.platinum / r.medals[0]).toBeGreaterThan(0.8)
+      expect(r.platinum / r.medals[0]).toBeLessThan(0.98)
+    }
+    const best = log({ warden: times(ROUTES, (r) => r.platinum) })
+    expect([goldsWith(best, warden), goldsInAll(best), ownsPaint(best, warden, paint(warden, 'gold'))]).toEqual([12, 12, true])
   })
 })
 
 describe('the Kestrel', () => {
   it('comes with the sixth gold medal, whatever cars you won them with', () => {
-    expect(ownsCar({}, warden)).toBe(true)
-    expect(ownsCar({ warden: runs(5) }, kestrel)).toBe(false)
-    expect(ownsCar({ warden: runs(6) }, kestrel)).toBe(true)
-    expect(ownsCar({ warden: runs(2), meridian: runs(4) }, kestrel)).toBe(true)
+    expect(ownsCar(log(), warden)).toBe(true)
+    expect(ownsCar(log({ warden: runs(5) }), kestrel)).toBe(false)
+    expect(ownsCar(log({ warden: runs(6) }), kestrel)).toBe(true)
+    expect(ownsCar(log({ warden: runs(2), meridian: runs(4) }), kestrel)).toBe(true)
   })
-  it('is the only car you have to win', () => expect(VEHICLES.filter((v) => !ownsCar({}, v))).toEqual([kestrel]))
+  it('also counts gold at night', () => expect(ownsCar(log({ warden: { ...runs(4), ...times(NIGHTS.slice(0, 2), (r) => r.medals[0]) } }), kestrel)).toBe(true))
 })
 
-describe('gold paint', () => {
-  it('is there for every car, for gold on every route with that car', () => {
+describe('the original car', () => {
+  const bronze = (list: RouteConfig[]) => times(list, (r) => r.medals[2])
+  it('comes with a medal on every Extreme route, whatever cars you won them with', () => {
+    expect(EXTREME).toHaveLength(3)
+    expect(ownsCar(log({ warden: bronze(EXTREME.slice(0, 2)) }), original)).toBe(false)
+    expect(ownsCar(log({ warden: bronze(EXTREME) }), original)).toBe(true)
+    expect(ownsCar(log({ warden: bronze(EXTREME.slice(0, 2)), drover: bronze(EXTREME.slice(2)) }), original)).toBe(true)
+    // Finishing is not enough here.
+    expect(ownsCar(log({ warden: times(EXTREME, (r) => r.medals[2] + 1) }), original)).toBe(false)
+  })
+  it('is not in the menu before that', () => {
+    expect(knownCars(log())).toEqual(VEHICLES.filter((v) => v !== original))
+    expect(knownCars(log({ warden: bronze(EXTREME) }))).toEqual(VEHICLES)
+  })
+  it('and the Kestrel are the only cars you have to win', () => expect(VEHICLES.filter((v) => !ownsCar(log(), v))).toEqual([kestrel, original]))
+})
+
+describe('paint', () => {
+  it('comes in the same special colours for every car, and only those have to be won', () => {
+    // The choice is saved as a number, so these may not move.
+    for (const v of VEHICLES) expect(v.paints.map((p) => p.prize)).toEqual([undefined, undefined, undefined, undefined, 'gold', 'clean', 'extreme'])
+  })
+  it('gold: for gold on every route with that car', () => {
     for (const v of VEHICLES) {
-      expect(ownsPaint({ [v.id]: runs(ROUTES.length - 1) }, v, gold(v))).toBe(false)
-      expect(ownsPaint({ [v.id]: runs(ROUTES.length) }, v, gold(v))).toBe(true)
+      expect(ownsPaint(log({ [v.id]: runs(ROUTES.length - 1) }), v, paint(v, 'gold'))).toBe(false)
+      expect(ownsPaint(log({ [v.id]: runs(ROUTES.length) }), v, paint(v, 'gold'))).toBe(true)
     }
-    expect(ownsPaint({ warden: runs(ROUTES.length) }, meridian, gold(meridian))).toBe(false)
-    expect(warden.paints.filter((p) => !ownsPaint({}, warden, p))).toEqual([gold(warden)])
+    expect(ownsPaint(log({ warden: runs(ROUTES.length) }), meridian, paint(meridian, 'gold'))).toBe(false)
+  })
+  it('matt black: for a Hard route without a scratch with that car', () => {
+    expect(ownsPaint(log({}, ['drover']), drover, paint(drover, 'clean'))).toBe(true)
+    expect(ownsPaint(log({ warden: runs(12) }, ['drover']), warden, paint(warden, 'clean'))).toBe(false)
+  })
+  it('camouflage: for finishing every Extreme route with that car, however slow', () => {
+    const slow = (n: number) => times(EXTREME.slice(0, n), () => 3000)
+    expect(ownsPaint(log({ drover: slow(2), warden: slow(3) }), drover, paint(drover, 'extreme'))).toBe(false)
+    expect(ownsPaint(log({ drover: slow(3) }), drover, paint(drover, 'extreme'))).toBe(true)
+  })
+})
+
+describe('the night routes', () => {
+  const dry = ROUTES.filter((r) => r.weather === 'dry')
+  const gold = (list: RouteConfig[]) => times(list, (r) => r.medals[0])
+  it('open with gold on every dry route, whatever cars you won it with', () => {
+    expect(ROUTES.every((r) => ownsRoute(log(), r))).toBe(true)
+    expect(NIGHTS.some((r) => ownsRoute(log({ warden: gold(dry.slice(0, 3)), drover: gold(dry.slice(0, 3)) }), r))).toBe(false)
+    const both = log({ warden: gold(dry.slice(0, 3)), drover: gold(dry.slice(3)) })
+    expect(dryGolds(both)).toBe(4)
+    expect(NIGHTS.every((r) => ownsRoute(both, r))).toBe(true)
   })
 })
 
 describe('what a run brings', () => {
   it('is told once', () => {
-    expect(wonBetween({ warden: runs(5) }, { warden: runs(6) })).toEqual([{ vehicle: kestrel }])
-    expect(wonBetween({ warden: runs(6) }, { warden: runs(7) })).toEqual([])
-    expect(wonBetween({ warden: runs(11) }, { warden: runs(12) })).toEqual([{ vehicle: warden, paint: gold(warden) }])
+    const won = (a: Logbook, b: Logbook) => wonBetween(a, b).map((p) => (p.is === 'night' ? 'night' : p.is === 'car' ? p.vehicle.name : `${p.paint.name} ${p.vehicle.name}`))
+    expect(won(log({ warden: runs(5) }), log({ warden: runs(6) }))).toEqual(['Kestrel'])
+    expect(won(log({ warden: runs(6) }), log({ warden: runs(7) }))).toEqual([])
+    expect(won(log({ warden: runs(11) }), log({ warden: runs(12) }))).toEqual(['Gold Warden'])
+    expect(won(log({ warden: runs(3) }), log({ warden: runs(4) }))).toEqual(['night'])
+    expect(won(log(), log({}, ['drover']))).toEqual(['Matt black Drover'])
+    const two = times(EXTREME.slice(0, 2), (r) => r.medals[2])
+    expect(won(log({ warden: two }), log({ warden: { ...two, ...times(EXTREME.slice(2), (r) => r.medals[2]) } }))).toEqual(['Original', 'Camouflage Warden'])
   })
 })

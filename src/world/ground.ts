@@ -17,6 +17,7 @@ const SUNS: Record<string, [azimuth: number, elevation: number]> = {
   midday: [-2.5428, 0.8235],
   'late-afternoon': [-2.5131, 0.3338],
   dusk: [-2.5553, 0.2552],
+  moonlight: [-2.512, 1.059],
   rainclouds: [2.9268, 0.607],
   snowclouds: [-2.5711, 0.8331],
 }

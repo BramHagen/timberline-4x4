@@ -1,7 +1,7 @@
 import { drawSheet, type Sheet } from '../ui/map'
 import { generateWorld } from './generate'
 import { bakeGround, sunOf, type GroundMaps } from './ground'
-import { ROUTES } from './routes'
+import { EVERY_ROUTE } from './routes'
 import type { World } from './worldgen'
 
 /** Sent one after the other, so nobody waits for more than they need. */
@@ -10,7 +10,7 @@ export type PlaceMessage = { world: World } | { sheet: Sheet | null } | { ground
 const send = (m: PlaceMessage, move: Transferable[] = []) => (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(m, move)
 
 self.onmessage = (e: MessageEvent<string>) => {
-  const cfg = ROUTES.find((r) => r.id === e.data)!
+  const cfg = EVERY_ROUTE.find((r) => r.id === e.data)!
   const world = generateWorld(cfg)
   // A copy, because the rest of the work here needs the world as well.
   send({ world })

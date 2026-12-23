@@ -1,5 +1,5 @@
 // Checks that every route, the map and the Drive button fit on the screen, at many window sizes. Pictures of the first few.
-// usage: node tools/fits.mjs <base url> [out prefix] [WxH ...]   (LOCKED=1 looks at the car you still have to win)
+// usage: node tools/fits.mjs <base url> [out prefix] [WxH ...]   (LOCKED=car, night or paint looks at one you still have to win)
 import { chromium } from 'playwright-core'
 const [base, out, ...own] = process.argv.slice(2)
 const sizes = own.length ? own : ['1536x730', '1280x585', '1920x945', '1366x625', '2560x1300', '1100x700', '1024x768', '1600x900', '390x664', '360x560', '360x640', '412x740', '320x480', '844x340', '667x331', '568x256', '820x1100', '3440x1440', '2560x1080', '3840x1080', '360x800']
@@ -14,7 +14,12 @@ try {
   })), process.env.ROUTE ?? 'whiteout')
   await page.goto(`${base}?dev`)
   await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
-  if (process.env.LOCKED) {
+  const { LOCKED } = process.env
+  if (LOCKED === 'night') {
+    await page.locator('.trips .pick label', { hasText: 'Night' }).click()
+    await page.waitForFunction(() => app.loaded.dayOf && !app.loading)
+  } else if (LOCKED === 'paint') await page.click('.paints .matt input')
+  else if (LOCKED) {
     await page.click('[aria-label="Previous vehicle"]')
     await page.waitForFunction(() => stage.car.spec.id === 'kestrel')
   }
@@ -28,8 +33,11 @@ try {
       const bad = [...document.querySelectorAll('.route')].filter((r) => r.getBoundingClientRect().bottom > floor + 0.5).map((r) => `${r.querySelector('strong').textContent} is ${Math.round(r.getBoundingClientRect().bottom - floor)} px too low`)
       const wide = [...document.querySelectorAll('.route')].filter((r) => r.scrollWidth > r.clientWidth + 1 || r.querySelector('strong').getBoundingClientRect().height > 30 || r.querySelector('strong').getBoundingClientRect().right > r.querySelector('.facts').getBoundingClientRect().left).length
       // Nothing may stick out sideways, and the title may not run under the buttons.
-      const out = ['.go', '.go > *', '.paints', '.who p', '.garage', '.garage label', '.garage button', '.tools', '.sheet'].filter((q) => [...document.querySelectorAll(q)].some((e) => { const b = e.getBoundingClientRect(); return b.right > innerWidth + 0.5 || b.left < -0.5 }))
+      const out = ['.go', '.go > *', '.paints', '.paints label', '.who p', '.trips .pick label', '.garage', '.garage label', '.garage button', '.tools', '.sheet'].filter((q) => [...document.querySelectorAll(q)].some((e) => { const b = e.getBoundingClientRect(); return b.right > innerWidth + 0.5 || b.left < -0.5 }))
       for (const q of ['.menu', '.sheet']) { const e = document.querySelector(q); if (e.scrollWidth > e.clientWidth) out.push(`${q} scrolls ${e.scrollWidth - e.clientWidth} px sideways`) }
+      const inside = (q, box) => { const b = document.querySelector(box).getBoundingClientRect(); if ([...document.querySelectorAll(q)].some((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > b.right + 0.5 || r.left < b.left - 0.5) })) out.push(`${q} sticks out of ${box}`) }
+      inside('.paints label', '.garage > div')
+      for (const l of document.querySelectorAll('.trips .pick label')) if (l.scrollWidth > l.clientWidth + 1) out.push(`${l.textContent} does not fit`)
       const go2 = document.querySelector('.go')
       if (go2.scrollHeight > go2.clientHeight + 1 || go2.scrollWidth > go2.clientWidth + 1) out.push('text does not fit in the button')
       const title = document.createRange(); title.selectNodeContents(document.querySelector('.sheet h1'))

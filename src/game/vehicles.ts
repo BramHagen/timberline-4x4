@@ -1,10 +1,10 @@
 export interface Paint {
   name: string
   color: string
-  /** Polished metal instead of lacquer. */
-  metal?: boolean
-  /** You get it for gold on every route with this car. */
-  prize?: boolean
+  /** Lacquer by default. */
+  finish?: 'metal' | 'matt' | 'camo'
+  /** What you win it for, with this car: gold on every route, a Hard route without a scratch, or finishing the Extreme routes. */
+  prize?: 'gold' | 'clean' | 'extreme'
 }
 
 export interface VehicleSpec {
@@ -47,11 +47,20 @@ export interface VehicleSpec {
   /** Body box: half width, bottom, waist height, roof height, front and rear end. */
   body: { halfWidth: number; bottom: number; waist: number; roof: number; front: number; rear: number; cabinFront: number; cabinRear: number }
   paints: Paint[]
+  /** The roof has the colour of the body, but this much darker. */
+  roofShade?: number
   /** How many gold medals it takes to get this car. */
   golds?: number
+  /** You get it for a medal on every Extreme route, and only then the menu shows it. */
+  secret?: boolean
 }
 
-const GOLD: Paint = { name: 'Gold', color: '#ffbf45', metal: true, prize: true }
+/** Every car can win these. The chosen paint is saved as a number, so new ones go at the end. */
+const PRIZES: Paint[] = [
+  { name: 'Gold', color: '#ffbf45', finish: 'metal', prize: 'gold' },
+  { name: 'Matt black', color: '#1b1c1d', finish: 'matt', prize: 'clean' },
+  { name: 'Camouflage', color: '#6b6a45', finish: 'camo', prize: 'extreme' },
+]
 
 export const VEHICLES: VehicleSpec[] = [
   {
@@ -86,7 +95,7 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Sand', color: '#b39b70' },
       { name: 'Lake blue', color: '#3b5f78' },
       { name: 'Rescue red', color: '#8e2a20' },
-      GOLD,
+      ...PRIZES,
     ],
   },
   {
@@ -121,7 +130,7 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Pearl', color: '#d9d8d2' },
       { name: 'Pine', color: '#1f3d33' },
       { name: 'Copper', color: '#8a4a26' },
-      GOLD,
+      ...PRIZES,
     ],
   },
   {
@@ -156,7 +165,7 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Bone', color: '#cfc7b4' },
       { name: 'Slate', color: '#37444d' },
       { name: 'Bottle green', color: '#24402b' },
-      GOLD,
+      ...PRIZES,
     ],
   },
   {
@@ -192,7 +201,45 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Glacier', color: '#7fa3ad' },
       { name: 'Chalk', color: '#d6d3c8' },
       { name: 'Night blue', color: '#1d2b4a' },
-      GOLD,
+      ...PRIZES,
+    ],
+  },
+  {
+    id: 'original',
+    name: 'Original',
+    kind: 'The first one',
+    blurb: 'Two boxes and four wheels, straight out of the game that came before this one.',
+    secret: true,
+    mass: 1080,
+    power: 95,
+    gears: [32, 54, 79, 108, 137],
+    redline: 5200,
+    cylinders: 4,
+    wheelRadius: 0.42,
+    wheelWidth: 0.26,
+    track: 2.17,
+    frontAxle: 1.24,
+    rearAxle: -1.24,
+    springHz: 1.75,
+    damping: 0.5,
+    travel: 0.32,
+    antiRoll: 0.4,
+    grip: 1.06,
+    steerAngle: 0.6,
+    steerRate: 3.0,
+    brakes: 0.9,
+    drag: 1.15,
+    toughness: 1.3,
+    comHeight: 0.6,
+    // As wide as its wheels, like it was over there.
+    body: { halfWidth: 1.16, bottom: 0.56, waist: 0.9, roof: 1.2, front: 1.86, rear: -1.86, cabinFront: 1.24, cabinRear: -1.24 },
+    roofShade: 0.6,
+    paints: [
+      { name: 'Red', color: '#e01a12' },
+      { name: 'Grass green', color: '#228b22' },
+      { name: 'Trunk brown', color: '#8b4513' },
+      { name: 'Target yellow', color: '#f0d000' },
+      ...PRIZES,
     ],
   },
 ]

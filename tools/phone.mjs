@@ -63,7 +63,7 @@ try {
     // The light switch works while paused. After that you get three seconds to find the pedals, and nothing may move.
     const lights = () => page.evaluate(() => stage.carView.lights)
     const was = await lights()
-    const flip = (on) => page.locator('.paused label', { hasText: on ? /^On$/ : /^Off$/ }).tap()
+    const flip = (on) => page.locator('.paused label', { hasText: on ? /^On$/ : /^Off$/ }).first().tap()
     await flip(!was)
     const now = await lights()
     if (was) await flip(true)
