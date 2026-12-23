@@ -2,7 +2,7 @@
 // usage: node tools/fits.mjs <base url> <out prefix> [WxH ...]
 import { chromium } from 'playwright-core'
 const [base, out, ...own] = process.argv.slice(2)
-const sizes = own.length ? own : ['1536x730', '1280x585', '1920x945', '1366x625', '2560x1300', '1100x700', '1024x768', '1600x900', '390x664', '360x560', '360x640', '412x740', '320x480', '844x340', '667x331', '568x256', '820x1100']
+const sizes = own.length ? own : ['1536x730', '1280x585', '1920x945', '1366x625', '2560x1300', '1100x700', '1024x768', '1600x900', '390x664', '360x560', '360x640', '412x740', '320x480', '844x340', '667x331', '568x256', '820x1100', '3440x1440', '2560x1080', '3840x1080', '360x800']
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 730 }, hasTouch: true })
@@ -24,8 +24,13 @@ try {
       const title = document.createRange(); title.selectNodeContents(document.querySelector('.sheet h1'))
       const a = title.getBoundingClientRect(), b = document.querySelector('.tools').getBoundingClientRect()
       if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) out.push('title under the buttons')
+      // The car has to keep its own shape, whatever the shape of the window, and stay in the free space.
+      const { camera, free } = window.stage.rig
+      const e = camera.projectionMatrix.elements
+      const stretch = (e[0] * innerWidth) / (e[5] * innerHeight)
+      if (Math.abs(stretch - 1) > 0.01) out.push(`car ${stretch.toFixed(2)} times too wide`)
       const g = document.querySelector('.garage').getBoundingClientRect(), m = document.querySelector('.map').getBoundingClientRect(), t = document.querySelector('.trips').getBoundingClientRect()
-      return `${bad.length ? bad.join(', ') : 'every route fits'}${wide ? `, ${wide} rows too wide` : ''}${out.length ? `, OFF THE SIDE: ${out.join(' ')}` : ''} | map ${Math.round(m.width)}x${Math.round(m.height)}, card ${Math.round(g.top)}-${Math.round(g.bottom)}, list ${Math.round(t.top)}-${Math.round(t.bottom)}, Drive ${Math.round(go.top)}-${Math.round(go.bottom)}`
+      return `${bad.length ? bad.join(', ') : 'every route fits'}${wide ? `, ${wide} rows too wide` : ''}${out.length ? `, WRONG: ${out.join(', ')}` : ''} | car in ${Math.round((free.right - free.left) * innerWidth)}x${Math.round((free.bottom - free.top) * innerHeight)} | map ${Math.round(m.width)}x${Math.round(m.height)}, card ${Math.round(g.top)}-${Math.round(g.bottom)}, list ${Math.round(t.top)}-${Math.round(t.bottom)}, Drive ${Math.round(go.top)}-${Math.round(go.bottom)}`
     }))
     await page.screenshot({ path: `${out}-${size}.jpg`, type: 'jpeg', quality: 86 })
   }

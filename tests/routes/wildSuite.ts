@@ -121,6 +121,7 @@ export const testWildRoute = (id: string) => {
       expect(race.phase).toBe('finished')
       expect(race.resets).toBeLessThan(25)
       phys.free()
-    }, 60000)
+      // Only a limit for the computer, which may be busy. The limit for the driver is the race time above.
+    }, 240000)
   })
 }

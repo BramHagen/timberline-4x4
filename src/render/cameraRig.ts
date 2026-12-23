@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../core/math'
+import type { VehicleSpec } from '../game/vehicles'
 import type { Vehicle } from '../physics/vehicle'
 import { heightAt, type World } from '../world/worldgen'
 
@@ -12,11 +13,8 @@ export class CameraRig {
   view: View = 'chase'
   /** Menu: walk around the parked car. */
   showroom = false
-  /** Where the car sits on screen in the menu, -1 to 1. */
-  shiftX = 0
-  shiftY = 0
-  /** Part of the screen width that is free for the car. */
-  room = 1
+  /** Menu: the part of the screen that is free for the car, as fractions from the top left. */
+  free = { left: 0, right: 1, top: 0, bottom: 1 }
   /** From which side to look, measured from the nose of the car. */
   side = 0.75
   private yaw = 0
@@ -36,6 +34,29 @@ export class CameraRig {
     this.shake = Math.min(1, this.shake + force * 0.07)
   }
 
+  /** Zooms and shifts the picture so the whole car sits in the middle of the free part of the screen. */
+  private fit(spec: VehicleSpec, pos: THREE.Vector3, quat: THREE.Quaternion) {
+    const { camera, free } = this
+    const { halfWidth, roof, front, rear } = spec.body
+    const { aspect } = camera
+    let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity
+    for (let i = 0; i < 8; i++) {
+      // With some extra for the mirrors, the roof rack and the spare wheel.
+      const p = f.set((i & 1 ? 1 : -1) * (halfWidth + 0.08), i & 2 ? roof + 0.25 : 0, i & 4 ? front + 0.1 : rear - 0.2)
+      p.applyQuaternion(quat).add(pos).applyMatrix4(camera.matrixWorldInverse)
+      left = Math.min(left, p.x / -p.z)
+      right = Math.max(right, p.x / -p.z)
+      low = Math.min(low, p.y / -p.z)
+      high = Math.max(high, p.y / -p.z)
+    }
+    const lens = Math.max((right - left) / ((free.right - free.left) * aspect), (high - low) / (free.bottom - free.top)) / 2 / 0.9
+    const x = free.left + free.right - 1 - (left + right) / 2 / (lens * aspect)
+    const y = 1 - free.top - free.bottom - (low + high) / 2 / lens
+    camera.fov = (Math.atan(lens) * 360) / Math.PI
+    // three.js takes the shape of the picture from the first two numbers, so they have to match the screen.
+    camera.setViewOffset(aspect, 1, (-x * aspect) / 2, y / 2, aspect, 1)
+  }
+
   update(car: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion, dt: number, time: number, lookBack: boolean) {
     const { camera } = this
     const world = this.world()
@@ -48,17 +69,12 @@ export class CameraRig {
     if (this.showroom) {
       this.orbit += dt * 0.07
       const a = heading + this.side + Math.sin(this.orbit) * 0.32
-      const length = spec.body.front - spec.body.rear
-      const wide = Math.tan((40 * Math.PI) / 360) * camera.aspect
-      // On an upright phone, stay close and use a wider lens: further back is off the trail, in the tall grass.
-      const tall = camera.aspect < 1
-      const back = tall ? 6.4 : Math.max(5.6, (length * 0.8) / (wide * this.room) + 1.2)
-      camera.position.set(pos.x + Math.sin(a) * back, pos.y + 1.5, pos.z + Math.cos(a) * back)
+      // Not further back: there it is off the trail, in the tall grass.
+      camera.position.set(pos.x + Math.sin(a) * 6.8, pos.y + 1.5, pos.z + Math.cos(a) * 6.8)
       if (world) camera.position.y = Math.max(camera.position.y, heightAt(world.heights, camera.position.x, camera.position.z) + 0.75)
-      camera.fov = tall ? (Math.atan((length * 0.8) / (this.room * (back - 1.2) * camera.aspect)) * 360) / Math.PI : 40
-      camera.lookAt(pos.x, pos.y + 0.95, pos.z)
-      camera.setViewOffset(1000, 1000, -this.shiftX * 500, this.shiftY * 500, 1000, 1000)
-      camera.updateProjectionMatrix()
+      camera.lookAt(pos.x, pos.y + 1, pos.z)
+      camera.updateMatrixWorld()
+      this.fit(spec, pos, quat)
       return
     }
     if (camera.view) camera.clearViewOffset()

@@ -280,8 +280,7 @@ export class App {
     if (this.mode !== 'results') return
     this.hud.hide()
     this.stage.rig.showroom = true
-    const wide = innerWidth > innerHeight
-    Object.assign(this.stage.rig, { shiftX: wide ? -0.42 : 0, shiftY: 0, room: wide ? 0.56 : 1.6, side: 0.75 })
+    this.stage.rig.side = 0.75
     this.show(showResult(cfg, r, before, { again: () => this.again(), menu: () => this.toMenu() }), true)
   }
 
@@ -417,7 +416,7 @@ export class App {
     if (!paused) this.advance(dt)
 
     const { rig } = stage
-    if (rig.showroom && this.mode === 'menu') this.frameMenu()
+    if (rig.showroom) this.frameCar()
     const fade = asleep ? 0.7 : race?.phase === 'wrecked' ? 1 : 0
     stage.post.fade += (fade - stage.post.fade) * Math.min(1, dt * 7)
     if (race && !paused) this.weather(dt)
@@ -445,22 +444,30 @@ export class App {
     carView!.dirt = clamp(carView!.dirt + change * dt, 0.08, weather === 'dry' ? 0.95 : weather === 'rain' ? 0.8 : 0.6)
   }
 
-  /** Keeps the car in the free space beside the map and above its card. */
-  private frameMenu() {
+  /** Tells the camera which part of the screen is not covered by the menu or the results. */
+  private frameCar() {
     const { rig } = this.stage
-    const sheet = this.menu.root.querySelector('.sheet')!.getBoundingClientRect()
-    const card = this.menu.root.querySelector('.garage')!.getBoundingClientRect()
-    if (innerWidth <= innerHeight) {
-      // The car stands in the strip above its card, however high that is.
-      rig.shiftX = 0
-      rig.shiftY = 1 - ((card.top + this.menu.root.scrollTop) * 1.54) / innerHeight
-      rig.room = 1.1 * clamp((card.top + this.menu.root.scrollTop) / (innerWidth * 0.4), 0.5, 1)
-      return
+    const box = (query: string) => document.querySelector(query)?.getBoundingClientRect()
+    const upright = innerWidth <= innerHeight
+    let [left, right, top, bottom] = [0, innerWidth, 0, innerHeight]
+    if (this.mode === 'menu') {
+      const tools = box('.tools')!
+      const card = box('.garage')!
+      if (upright) {
+        // The strip above the card. On the shortest phones that is next to nothing, so there the car stands behind the buttons.
+        bottom = card.top + this.menu.root.scrollTop
+        top = Math.min(tools.bottom - 6, bottom - 60)
+      } else {
+        left = box('.sheet')!.right
+        bottom = card.top
+        top = tools.bottom / 2
+      }
+    } else {
+      // Beside the results, unless they take up nearly the whole width.
+      const edge = box('.result')?.left ?? 0
+      if (!upright && edge > innerWidth * 0.25) right = edge
     }
-    const middle = (sheet.right + innerWidth) / 2
-    rig.shiftX = (middle / innerWidth) * 2 - 1
-    rig.shiftY = 1 - ((card.top * 0.62) / innerHeight) * 2
-    rig.room = (innerWidth - sheet.right) / innerWidth
+    rig.free = { left: left / innerWidth, right: right / innerWidth, top: top / innerHeight, bottom: bottom / innerHeight }
   }
 
   /** Vehicle by id, for the test tools. */
