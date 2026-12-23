@@ -80,6 +80,21 @@ try {
     await page.waitForFunction(() => app.getReady === 0)
     await page.waitForTimeout(1200)
     const after = await at()
+    // Quick double taps with the other thumb, on the steering and just beside it: the car steers, and the browser does nothing with them.
+    await page.evaluate(() => { window.taps = []; addEventListener('touchstart', (e) => taps.push(e.defaultPrevented)) })
+    const thumb = { x: gas.x + gas.width / 2, y: gas.y + gas.height / 2, id: 0 }
+    const left = await page.locator('.pads .left').boundingBox()
+    const steered = []
+    for (const [x, y] of [[left.x + left.width / 2, left.y + left.height / 2], [left.x + left.width + 5, left.y + left.height / 2], [left.x + left.width / 2, left.y - 20]]) {
+      for (let i = 0; i < 2; i++) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb, { x, y, id: 1 }] })
+        steered.push(await page.evaluate(() => app.input.touch.left && app.input.touch.gas))
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x, y, id: 1 }] })
+      }
+    }
+    const taps = await page.evaluate(() => ({ kept: taps.length === 6 && taps.every(Boolean), zoom: visualViewport.scale, selected: String(getSelection()), text: [...document.querySelectorAll('#ui *')].filter((e) => !e.children.length && e.textContent && getComputedStyle(e).userSelect !== 'none').length, gas: app.input.touch.gas, left: app.input.touch.left }))
+    const good = steered.join() === 'true,true,false,false,false,false' && taps.kept && taps.zoom === 1 && !taps.selected && !taps.text && taps.gas && !taps.left
+    console.log(size, 'double taps:', good ? 'only steer' : `WRONG: ${steered} ${JSON.stringify(taps)}`)
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     console.log(size, 'lights', was, '->', now, '| waiting:', during.count, 'clock', +(during.t - before.t).toFixed(2), 'moved', +Math.hypot(during.x - before.x, during.z - before.z).toFixed(3), '| after:', after.count, 'clock +' + (after.t - before.t).toFixed(1), 'speed', +(after.v * 3.6).toFixed(0), 'km/h')
     await page.evaluate(() => { autopilot(0.8); for (let i = 0; i < 700 && app.race.phase !== 'finished'; i++) skip(0.5) })

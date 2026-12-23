@@ -2,7 +2,7 @@ import { clamp } from '../core/math'
 import { clockText, gapText, type Race } from '../game/race'
 import type { Best } from '../game/save'
 import type { Input } from '../input/input'
-import { h, icon, setText } from './dom'
+import { h, icon, ownTouch, setText } from './dom'
 import { MAP, trailPath, type RouteMap } from './map'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -68,6 +68,7 @@ export class Hud {
       })
       for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(name, set(false))
       b.addEventListener('contextmenu', (e) => e.preventDefault())
+      ownTouch(b)
       return b
     }
     this.rescue = h('button.rescue', { hidden: true, onclick: on.reset }, icon('reset'), this.rescueText, h('span', null, '+5 s'))

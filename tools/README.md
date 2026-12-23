@@ -5,7 +5,7 @@ Not needed to play or build the game.
 - `vehicles/`: Blender scripts that model the three vehicles. Run `build.sh`.
 - `assets/`: turn Poly Haven downloads into the textures in `public/`.
 - `play.mjs`: plays the whole game in Chrome with the autopilot and photographs every screen.
-- `phone.mjs`: pictures of every screen at real phone sizes, and a check that nothing on the driving screen overlaps.
+- `phone.mjs`: pictures of every screen at real phone sizes, and checks that nothing on the driving screen overlaps and that quick double taps only steer.
 - `tour.mjs`: dents, mud, the ford, the bridge, all cameras and quality levels.
 - `listen.mjs`: records what the game plays, every sound on its own track, so you can measure it. Run one at a time.
 - `weather.mjs`: drives several routes in one browser, chosen through the menu, and takes pictures.

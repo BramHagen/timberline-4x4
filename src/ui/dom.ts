@@ -16,6 +16,9 @@ export const h = <T extends HTMLElement = HTMLElement>(tag: string, props?: Prop
   return el
 }
 
+/** An iPhone zooms in or shows its magnifier on quick taps, whatever the styles say. This stops that; pointer events still arrive, clicks do not. */
+export const ownTouch = (el: HTMLElement) => el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
+
 /** Writes text only when it changed, so the browser has nothing to do most frames. */
 export const setText = (el: HTMLElement, text: string) => {
   if (el.textContent !== text) el.textContent = text

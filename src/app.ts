@@ -11,6 +11,7 @@ import { VIEWS } from './render/cameraRig'
 import { CarView, loadCar } from './render/carView'
 import { Stage } from './render/stage'
 import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type SettingsEvents } from './ui/dialogs'
+import { ownTouch } from './ui/dom'
 import { Hud } from './ui/hud'
 import { FONT, mapFor, Menu } from './ui/menu'
 import { ROUTES, type RouteConfig } from './world/routes'
@@ -77,6 +78,8 @@ export class App {
       help: () => this.show(showHelp(this.input.usesTouch, () => (this.dialog = null))),
     })
     document.getElementById('ui')!.append(this.menu.root, this.hud.root)
+    // A thumb that lands beside a button touches the picture behind it.
+    ownTouch(this.stage.renderer.domElement)
     this.input.onAction = (a) => this.act(a)
     for (const name of ['pointerdown', 'keydown', 'touchend']) addEventListener(name, () => this.sound.unlock(), { passive: true })
     document.addEventListener('visibilitychange', () => document.hidden && this.pause())
