@@ -6,14 +6,31 @@ export const MAP = {
   contour: '#c17a3f', track: '#3a342c', course: '#c0269f', ink: '#23261f',
 }
 
-/** A map picture plus the way from world metres to its pixels. North (+Z) is up, so +X points left. */
-export interface RouteMap {
-  world: World
-  base: HTMLCanvasElement
-  /** Pixels per metre. */
+/** A printed map: the picture, how many pixels go in a metre, and which spot is in the middle. */
+export interface Sheet {
+  base: HTMLCanvasElement | ImageBitmap
   scale: number
+  cx: number
+  cz: number
+}
+
+/** The printed map of a world, with the way from metres to pixels. North (+Z) is up, so +X points left. */
+export interface RouteMap extends Sheet {
+  world: World
   x(wx: number): number
   y(wz: number): number
+}
+
+export const routeMap = (world: World, sheet: Sheet): RouteMap => {
+  const { base, scale, cx, cz } = sheet
+  return { ...sheet, world, x: (wx) => base.width / 2 - (wx - cx) * scale, y: (wz) => base.width / 2 - (wz - cz) * scale }
+}
+
+/** A canvas that also works outside the page, on another thread. */
+const canvas = (size: number) => {
+  const c = typeof document === 'undefined' ? new OffscreenCanvas(size, size) : document.createElement('canvas')
+  c.width = c.height = size
+  return { c, g: c.getContext('2d') as CanvasRenderingContext2D }
 }
 
 /** Lines of equal height, found cell by cell on a grid of `step` metres. */
@@ -43,7 +60,7 @@ const contours = (h: Float32Array, n: number, interval: number, path: (level: nu
 }
 
 /** Draws the terrain of a route like a printed map: forest, clearings, water, contours and the track. */
-export const drawMap = (world: World, pixels: number): RouteMap => {
+export const drawSheet = (world: World, pixels: number): Sheet => {
   const { trail, heights } = world
   const wild = world.cfg.wild === true
   let x0 = Infinity
@@ -67,9 +84,7 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
   const x = (wx: number) => pixels / 2 - (wx - cx) * scale
   const y = (wz: number) => pixels / 2 - (wz - cz) * scale
 
-  const base = document.createElement('canvas')
-  base.width = base.height = pixels
-  const g = base.getContext('2d')!
+  const { c: base, g } = canvas(pixels)
   g.fillStyle = MAP.forest
   g.fillRect(0, 0, pixels, pixels)
 
@@ -85,14 +100,11 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
   const sorted = Float32Array.from(count).sort()
   const at = (q: number) => sorted[Math.floor(q * (sorted.length - 1))]
   const [few, many, most] = [at(0.2), at(0.68), at(0.9)]
-  const soft = document.createElement('canvas')
-  soft.width = soft.height = 512
-  const sg = soft.getContext('2d')!
+  const { c: soft, g: sg } = canvas(512)
   const tiny = new ImageData(m, m)
   for (let i = 0; i < m * m; i++) tiny.data.set([Math.min(255, (count[i] / Math.max(1, most)) * 128), 0, 0, 255], i * 4)
-  const small = document.createElement('canvas')
-  small.width = small.height = m
-  small.getContext('2d')!.putImageData(tiny, 0, 0)
+  const { c: small, g: tg } = canvas(m)
+  tg.putImageData(tiny, 0, 0)
   sg.imageSmoothingQuality = 'high'
   sg.filter = 'blur(5px)'
   sg.drawImage(small, 0, 0, 512, 512)
@@ -197,7 +209,7 @@ export const drawMap = (world: World, pixels: number): RouteMap => {
     g.lineTo(x(bridge.x + ox + lx), y(bridge.z + oz + lz))
     g.stroke()
   }
-  return { world, base, scale, x, y }
+  return { base: 'transferToImageBitmap' in base ? base.transferToImageBitmap() : base, scale, cx, cz }
 }
 
 export const trailPath = (world: World, x: (v: number) => number, y: (v: number) => number, from: number, count: number): Path2D => {

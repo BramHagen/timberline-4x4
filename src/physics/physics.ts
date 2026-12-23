@@ -1,7 +1,8 @@
-import RAPIER from '@dimforge/rapier3d-compat'
+import type Rapier from '@dimforge/rapier3d-compat'
 import { F, HALF, LOG_LENGTH, LOG_RADIUS, N, SIZE, STRIDE, type World } from '../world/worldgen'
 
-export { RAPIER }
+/** The physics engine. It is a big file, so it comes in by itself while the menu is already there. */
+export let RAPIER: typeof Rapier
 
 export const STEP = 1 / 120
 export const GRAVITY = 9.81
@@ -11,15 +12,19 @@ const AREA = 20
 const areaKey = (ax: number, az: number) => (az + 512) * 1024 + ax + 512
 
 let ready: Promise<void> | null = null
-export const initPhysics = () => (ready ??= RAPIER.init())
+export const initPhysics = () =>
+  (ready ??= import('@dimforge/rapier3d-compat').then(async (m) => {
+    await m.default.init()
+    RAPIER = m.default
+  }))
 
 /** The solid world: ground, tree trunks, rocks, logs, stumps, the bridge and the gate posts. */
 export class PhysicsWorld {
   readonly world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 })
-  private ground: RAPIER.Collider
+  private ground: Rapier.Collider
   private wood = new Set<number>()
-  private areas = new Map<number, (() => RAPIER.ColliderDesc)[]>()
-  private loaded = new Map<number, RAPIER.Collider[]>()
+  private areas = new Map<number, (() => Rapier.ColliderDesc)[]>()
+  private loaded = new Map<number, Rapier.Collider[]>()
   private centre = NaN
 
   constructor(readonly data: World) {
@@ -35,7 +40,7 @@ export class PhysicsWorld {
 
     // Rapier gets slower with every solid object, even far away ones. So trees and
     // rocks only exist in the areas around the car. See `follow`.
-    const plan = (list: Float32Array, fn: (o: Float32Array) => RAPIER.ColliderDesc) => {
+    const plan = (list: Float32Array, fn: (o: Float32Array) => Rapier.ColliderDesc) => {
       for (let i = 0; i < list.length; i += STRIDE) {
         const o = list.subarray(i, i + STRIDE)
         const key = areaKey(Math.floor(o[F.x] / AREA), Math.floor(o[F.z] / AREA))
@@ -111,8 +116,8 @@ export class PhysicsWorld {
     for (const side of [-1, 1]) box(0.09, 0.5, bridge.halfLength, side * (half + 0.12), 0.5)
   }
 
-  isGround = (c: RAPIER.Collider) => c.handle === this.ground.handle || this.wood.has(c.handle)
-  isWood = (c: RAPIER.Collider) => this.wood.has(c.handle)
+  isGround = (c: Rapier.Collider) => c.handle === this.ground.handle || this.wood.has(c.handle)
+  isWood = (c: Rapier.Collider) => this.wood.has(c.handle)
 
   free() {
     this.world.free()

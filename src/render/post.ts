@@ -9,6 +9,41 @@ const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, 
 
 const LEVELS = 5
 
+const meshOf = (quad: FullScreenQuad) => (quad as unknown as { _mesh: THREE.Mesh })._mesh
+
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }
+
+/** three.js picks the materials for shadows while it draws them. This makes the same choice in advance. */
+const shadowPrograms = (r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => {
+  const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []
+  const made = new Map<THREE.Material, THREE.MeshDepthMaterial>()
+  const plain = new THREE.MeshDepthMaterial()
+  const twin = (from: THREE.Material, own: THREE.Material | undefined) => {
+    const m = from as THREE.MeshStandardMaterial
+    const found = (own as THREE.MeshDepthMaterial | undefined) ?? made.get(m) ?? plain.clone()
+    if (!own) made.set(m, found)
+    found.side = m.shadowSide ?? SHADOW_SIDE[m.side]
+    found.map = m.map ?? null
+    found.alphaMap = m.alphaMap ?? null
+    found.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest
+    return found
+  }
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    swapped.push([mesh, mesh.material])
+    if (mesh.castShadow) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => twin(m, mesh.customDepthMaterial)) : twin(mesh.material, mesh.customDepthMaterial)
+    else mesh.material = plain
+  })
+  const { fog } = scene
+  scene.fog = null
+  const ready = r.compileAsync(scene, camera)
+  scene.fog = fog
+  for (const [mesh, material] of swapped) mesh.material = material
+  // The programs stay alive as long as a material uses them, so let go only after the first picture.
+  return { ready, release: () => [plain, ...made.values()].forEach((m) => m.dispose()) }
+}
+
 /** Turns the raw rendering into the final picture: sun rays, glow, film colours and sharpening. */
 export class Post {
   private scene!: THREE.WebGLRenderTarget
@@ -152,6 +187,24 @@ void main() {
     for (const k in set) u[k].value = set[k]
     this.renderer.setRenderTarget(target)
     quad.render(this.renderer)
+  }
+
+  /** Prepares every program the picture needs, all at the same time. Resolves when drawing will not have to wait. */
+  async prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    const { renderer: r } = this
+    const old = r.getRenderTarget()
+    // A program made for the screen does not fit a render target, so aim at the place where it will be used.
+    r.setRenderTarget(this.scene)
+    const waits = [r.compileAsync(scene, camera)]
+    const shades = shadowPrograms(r, scene, camera)
+    waits.push(shades.ready)
+    const passes = this.q.rays ? [this.mask, this.blur, this.down, this.up] : [this.down, this.up]
+    for (const quad of passes) waits.push(r.compileAsync(meshOf(quad), camera))
+    r.setRenderTarget(null)
+    waits.push(r.compileAsync(meshOf(this.final), camera))
+    r.setRenderTarget(old)
+    await Promise.all(waits)
+    return shades.release
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sun: THREE.Vector3, time: number, speed: number) {

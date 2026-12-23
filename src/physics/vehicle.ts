@@ -1,3 +1,4 @@
+import type Rapier from '@dimforge/rapier3d-compat'
 import { clamp, damp, lerp, smoothstep } from '../core/math'
 import type { VehicleSpec } from '../game/vehicles'
 import type { Weather } from '../world/routes'
@@ -77,7 +78,7 @@ const norm = (a: V3): V3 => {
   const l = Math.hypot(a[0], a[1], a[2]) || 1
   return [a[0] / l, a[1] / l, a[2] / l]
 }
-const rotate = (q: RAPIER.Rotation, v: V3): V3 => {
+const rotate = (q: Rapier.Rotation, v: V3): V3 => {
   const { x, y, z, w } = q
   const tx = 2 * (y * v[2] - z * v[1])
   const ty = 2 * (z * v[0] - x * v[2])
@@ -95,9 +96,9 @@ export const damageFor = (dv: number, toughness: number, ground: boolean) =>
   (Math.max(0, dv - (ground ? 4.2 : 1.5)) ** 1.35 * (ground ? 0.8 : 2.1)) / toughness
 
 export class Vehicle {
-  readonly body: RAPIER.RigidBody
+  readonly body: Rapier.RigidBody
   readonly wheels: Wheel[]
-  readonly colliders: RAPIER.Collider[]
+  readonly colliders: Rapier.Collider[]
   /** Forward speed in m/s, negative in reverse. */
   speed = 0
   gear = 1
@@ -397,7 +398,7 @@ export class Vehicle {
     this.shiftTimer = 0.24
   }
 
-  private surfaceAt(c: V3, collider: RAPIER.Collider): Surface {
+  private surfaceAt(c: V3, collider: Rapier.Collider): Surface {
     if (this.phys.isWood(collider)) return 'wood'
     if (c[1] < WATER_LEVEL - 0.04) return 'water'
     return sampleGrid(this.phys.data.trailDist, c[0], c[2]) < this.phys.data.cfg.trailWidth / 2 + 0.4 ? 'trail' : 'forest'

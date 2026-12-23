@@ -1,5 +1,5 @@
 // Checks that every route, the map and the Drive button fit on the screen, at many window sizes. Pictures of the first few.
-// usage: node tools/fits.mjs <base url> <out prefix> [WxH ...]
+// usage: node tools/fits.mjs <base url> [out prefix] [WxH ...]
 import { chromium } from 'playwright-core'
 const [base, out, ...own] = process.argv.slice(2)
 const sizes = own.length ? own : ['1536x730', '1280x585', '1920x945', '1366x625', '2560x1300', '1100x700', '1024x768', '1600x900', '390x664', '360x560', '360x640', '412x740', '320x480', '844x340', '667x331', '568x256', '820x1100', '3440x1440', '2560x1080', '3840x1080', '360x800']
@@ -32,6 +32,6 @@ try {
       const g = document.querySelector('.garage').getBoundingClientRect(), m = document.querySelector('.map').getBoundingClientRect(), t = document.querySelector('.trips').getBoundingClientRect()
       return `${bad.length ? bad.join(', ') : 'every route fits'}${wide ? `, ${wide} rows too wide` : ''}${out.length ? `, WRONG: ${out.join(', ')}` : ''} | car in ${Math.round((free.right - free.left) * innerWidth)}x${Math.round((free.bottom - free.top) * innerHeight)} | map ${Math.round(m.width)}x${Math.round(m.height)}, card ${Math.round(g.top)}-${Math.round(g.bottom)}, list ${Math.round(t.top)}-${Math.round(t.bottom)}, Drive ${Math.round(go.top)}-${Math.round(go.bottom)}`
     }))
-    await page.screenshot({ path: `${out}-${size}.jpg`, type: 'jpeg', quality: 86 })
+    if (out) await page.screenshot({ path: `${out}-${size}.jpg`, type: 'jpeg', quality: 86 })
   }
 } catch (e) { console.log('STOPPED', e.message.slice(0, 500)) } finally { await browser.close() }

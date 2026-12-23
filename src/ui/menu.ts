@@ -2,13 +2,13 @@ import { clockText, medalFor } from '../game/race'
 import type { Save } from '../game/save'
 import { statsOf, VEHICLES, type VehicleSpec, type VehicleStats } from '../game/vehicles'
 import { ROUTES, WEATHERS, type RouteConfig } from '../world/routes'
-import { Recent, worldFor } from '../world/worlds'
+import { Recent, sheetFor, worldFor } from '../world/worlds'
 import { h, icon } from './dom'
-import { drawCourse, drawMap, type RouteMap } from './map'
+import { drawCourse, routeMap, type RouteMap } from './map'
 
 export const FONT = "'National Park Variable', 'Trebuchet MS', sans-serif"
 const maps = new Recent<Promise<RouteMap>>(4)
-export const mapFor = (cfg: RouteConfig): Promise<RouteMap> => maps.get(cfg.id, () => worldFor(cfg).then((w) => drawMap(w, 1500)))
+export const mapFor = (cfg: RouteConfig): Promise<RouteMap> => maps.get(cfg.id, () => Promise.all([worldFor(cfg), sheetFor(cfg)]).then(([w, sheet]) => routeMap(w, sheet)))
 
 const STATS: [keyof VehicleStats, string][] = [['speed', 'Top speed'], ['acceleration', 'Acceleration'], ['handling', 'Handling'], ['offroad', 'Rough ground'], ['toughness', 'Toughness']]
 const LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
@@ -135,6 +135,9 @@ export class Menu {
       if (t < 1) requestAnimationFrame(draw)
     }
     draw(start)
+    // The numbers need the right letters. On a slow connection those can be later than the map.
+    await document.fonts.load(`700 20px ${FONT}`).catch(() => {})
+    draw(performance.now())
   }
 
   private step(by: number) {

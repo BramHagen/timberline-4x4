@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-
-const BASE = import.meta.env.BASE_URL
-export const GROUND_LAYERS = 7
+import { file } from '../core/files'
+import { groundFiles } from './files'
 
 let done = 0
 let total = 0
@@ -17,11 +16,8 @@ const track = <T>(p: Promise<T>): Promise<T> => {
   })
 }
 
-const bitmap = async (path: string): Promise<ImageBitmap> => {
-  const res = await fetch(BASE + path)
-  if (!res.ok) throw new Error(`Could not load ${path} (${res.status})`)
-  return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' })
-}
+const bitmap = async (path: string): Promise<ImageBitmap> =>
+  createImageBitmap(await file(path), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' })
 
 const texture = async (path: string, srgb: boolean, repeat = false): Promise<THREE.Texture> => {
   const t = new THREE.Texture(await bitmap(path))
@@ -64,6 +60,8 @@ const stack = async (renderer: THREE.WebGLRenderer, paths: string[], srgb: boole
 }
 
 export interface Assets {
+  /** Whether the ground is the half size version for low quality. */
+  small: boolean
   ground: THREE.DataArrayTexture
   groundNormal: THREE.DataArrayTexture
   boughs: THREE.Texture
@@ -77,7 +75,7 @@ export interface Assets {
 }
 
 const gltf = new GLTFLoader()
-export const loadModel = (path: string) => track(gltf.loadAsync(BASE + path))
+export const loadModel = (path: string) => track(file(path).then((b) => b.arrayBuffer()).then((b) => gltf.parseAsync(b, '')))
 const meshes = async (path: string) => {
   const list: THREE.Mesh[] = []
   ;(await loadModel(path)).scene.traverse((o) => {
@@ -86,11 +84,15 @@ const meshes = async (path: string) => {
   return list
 }
 
-export const loadAssets = async (renderer: THREE.WebGLRenderer): Promise<Assets> => {
-  const layers = Array.from({ length: GROUND_LAYERS }, (_, i) => i)
-  const [ground, groundNormal, boughs, undergrowth, bark0, bark1, bark0n, bark1n, planks, planksNormal, rocks, wood] = await Promise.all([
-    track(stack(renderer, layers.map((i) => `tex/ground${i}.webp`), true)),
-    track(stack(renderer, layers.map((i) => `tex/ground${i}_n.jpg`), false)),
+export const loadGround = async (renderer: THREE.WebGLRenderer, small: boolean): Promise<Pick<Assets, 'small' | 'ground' | 'groundNormal'>> => {
+  const { colors, normals } = groundFiles(small)
+  const [ground, groundNormal] = await Promise.all([track(stack(renderer, colors, true)), track(stack(renderer, normals, false))])
+  return { small, ground, groundNormal }
+}
+
+export const loadAssets = async (renderer: THREE.WebGLRenderer, small: boolean): Promise<Assets> => {
+  const [ground, boughs, undergrowth, bark0, bark1, bark0n, bark1n, planks, planksNormal, rocks, wood] = await Promise.all([
+    loadGround(renderer, small),
     track(texture('tex/boughs.webp', true)),
     track(texture('tex/undergrowth.webp', true)),
     track(texture('tex/bark0.webp', true, true)),
@@ -102,7 +104,7 @@ export const loadAssets = async (renderer: THREE.WebGLRenderer): Promise<Assets>
     meshes('models/rocks.glb'),
     meshes('models/wood.glb'),
   ])
-  return { ground, groundNormal, boughs, undergrowth, bark: [bark0, bark1], barkNormal: [bark0n, bark1n], planks, planksNormal, rocks, wood }
+  return { ...ground, boughs, undergrowth, bark: [bark0, bark1], barkNormal: [bark0n, bark1n], planks, planksNormal, rocks, wood }
 }
 
 const skies = new Map<string, Promise<THREE.Texture>>()

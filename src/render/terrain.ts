@@ -198,13 +198,14 @@ export class Terrain {
   readonly group = new THREE.Group()
   private readonly chunks: { mesh: THREE.Mesh; lods: THREE.BufferGeometry[]; x: number; z: number }[] = []
   private readonly material: THREE.MeshStandardMaterial
+  private readonly pictures = { uGround: { value: null as THREE.Texture | null }, uGroundNormal: { value: null as THREE.Texture | null } }
 
   constructor(world: World, ground: GroundData, assets: Assets, shadowRadius: number) {
     const m = (this.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }))
     define(m, { GROUND_LIT: 1, CAR_SHADE: 1, SHADOW_RADIUS: shadowRadius.toFixed(1) })
+    this.setGround(assets)
     const uniforms = {
-      uGround: { value: assets.ground },
-      uGroundNormal: { value: assets.groundNormal },
+      ...this.pictures,
       uTrailMap: { value: ground.trail },
       uHalfWidth: { value: world.cfg.trailWidth / 2 },
       uWet: { value: world.cfg.wetness },
@@ -265,6 +266,11 @@ export class Terrain {
         this.group.add(mesh)
         this.chunks.push({ mesh, lods, x, z })
       }
+  }
+
+  setGround({ ground, groundNormal }: Pick<Assets, 'ground' | 'groundNormal'>) {
+    this.pictures.uGround.value = ground
+    this.pictures.uGroundNormal.value = groundNormal
   }
 
   update(camera: THREE.Vector3) {

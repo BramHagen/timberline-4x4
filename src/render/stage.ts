@@ -5,15 +5,16 @@ import { Vehicle } from '../physics/vehicle'
 import type { RouteConfig } from '../world/routes'
 import { wrapAngle } from '../core/math'
 import { F, STRIDE, type World } from '../world/worldgen'
-import { worldFor } from '../world/worlds'
-import { loadSky, type Assets } from './assets'
+import { sunOf } from '../world/ground'
+import { groundFor, worldFor } from '../world/worlds'
+import { loadGround, loadSky, type Assets } from './assets'
 import { installAtmosphere, shared, Sky } from './atmosphere'
 import { CameraRig } from './cameraRig'
 import { CarView } from './carView'
 import { Effects } from './effects'
 import { Fall } from './fall'
 import { Forest } from './forest'
-import { bakeGround, type GroundData } from './groundData'
+import { groundTextures, type GroundData } from './groundData'
 import { Post } from './post'
 import { Props } from './props'
 import { QUALITY, type Quality, type QualityName } from './quality'
@@ -58,6 +59,7 @@ export class Stage {
   private ceiling = 2
   private spot: { s: number; side: number } | null = null
   private calm = 0
+  private sharpening = false
 
   constructor(canvas: HTMLCanvasElement, quality: QualityName) {
     installAtmosphere()
@@ -65,6 +67,8 @@ export class Stage {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.info.autoReset = false
+    // Asking every program for its error log makes the page wait for the graphics card, each time.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.quality = QUALITY[quality]
     this.post = new Post(this.renderer, this.quality)
     this.sky = new Sky(this.scene)
@@ -72,10 +76,10 @@ export class Stage {
 
   /** Builds a route from scratch. `tick` gets a value from 0 to 1. */
   async loadRoute(cfg: RouteConfig, font: string, tick: (p: number) => void) {
-    const [picture, world] = await Promise.all([loadSky(cfg.sky.id), worldFor(cfg)])
+    const [picture, world, ground] = await Promise.all([loadSky(cfg.sky.id), worldFor(cfg), groundFor(cfg)])
     this.clearRoute()
     shared.uSnow.value = cfg.snow
-    this.sky.apply(this.renderer, cfg.sky, picture)
+    this.sky.apply(this.renderer, cfg.sky, picture, sunOf(cfg))
     this.post.exposure = cfg.sky.exposure
     this.post.sunny = !cfg.sky.overcast
     shared.uRain.value = cfg.weather === 'rain' ? 0.5 + cfg.fall * 0.5 : 0
@@ -84,7 +88,7 @@ export class Stage {
     tick(0.35)
     await breathe()
     this.phys = new PhysicsWorld(world)
-    this.ground = bakeGround(world, shared.uSunDir.value)
+    this.ground = groundTextures(ground)
     shared.uGroundMap.value = this.ground.light
     tick(0.55)
     await breathe()
@@ -100,6 +104,8 @@ export class Stage {
   private buildScenery() {
     const { world, ground, assets, quality: q, scene } = this
     if (!world || !ground) return
+    // Someone may have changed the picture quality while this route was loading.
+    this.clearScenery()
     this.terrain = new Terrain(world, ground, assets, q.shadowRadius)
     this.forest = new Forest(this.renderer, world, assets, q)
     this.undergrowth = new Undergrowth(world, ground, assets, q)
@@ -139,7 +145,7 @@ export class Stage {
     for (const t of [this.ground?.height, this.ground?.light, this.ground?.trail]) t?.dispose()
     this.phys?.free()
     this.spot = null
-    this.props = this.effects = this.carView = this.car = this.phys = this.world = null
+    this.ground = this.props = this.effects = this.carView = this.car = this.phys = this.world = null
   }
 
   setQuality(name: QualityName) {
@@ -152,6 +158,23 @@ export class Stage {
       this.clearScenery()
       this.buildScenery()
     }
+  }
+
+  /** Low quality starts with a smaller picture of the ground. Fetches the sharp one if you ask for more. */
+  async sharpen() {
+    if (!this.assets?.small || this.sharpening || this.quality === QUALITY.low) return
+    this.sharpening = true
+    try {
+      const sharp = await loadGround(this.renderer, false)
+      const { ground, groundNormal } = this.assets
+      Object.assign(this.assets, sharp)
+      this.terrain?.setGround(sharp)
+      ground.dispose()
+      groundNormal.dispose()
+    } catch {
+      // It keeps the smaller picture. The next change of quality tries again.
+    }
+    this.sharpening = false
   }
 
   /** Puts a vehicle on the start line, or swaps the one that is there. */
@@ -230,8 +253,13 @@ export class Stage {
   async warmUp() {
     this.resize()
     this.update(0, 1, false)
-    await this.renderer.compileAsync(this.scene, this.rig.camera)
+    // Halfway the route, so flags that are lit and flags that are not both take part.
+    const { controls } = this.world!
+    this.props!.setNext(1, controls.length)
+    const release = await this.post.prepare(this.scene, this.rig.camera)
+    this.props?.setNext(-1, controls.length)
     this.draw()
+    release()
   }
 
   private resize() {

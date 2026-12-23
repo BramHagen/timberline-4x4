@@ -2,7 +2,7 @@ import { Sound } from './audio/sound'
 import { clamp } from './core/math'
 import { Autopilot } from './game/autopilot'
 import { COUNTDOWN, Race, RESET_PENALTY, type Result } from './game/race'
-import { loadSave, storeSave } from './game/save'
+import { storeSave, type Save } from './game/save'
 import { VEHICLES } from './game/vehicles'
 import { Input, type Action } from './input/input'
 import { initPhysics, STEP } from './physics/physics'
@@ -20,13 +20,21 @@ import { worldFor } from './world/worlds'
 type Mode = 'loading' | 'menu' | 'race' | 'results'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const LOST = 'The forest did not load completely. Check your connection and reload the page.'
+/** Which part of the first load is for things that every route needs. */
+const BASICS = 0.55
+
+/** Draws the line on the loading sign, from 0 to 1. */
+const progress = (p: number) => {
+  const legs = document.querySelectorAll<SVGPathElement>('#loader .leg')
+  legs.forEach((l, i) => (l.style.strokeDashoffset = String(1 - clamp(p * legs.length - i, 0, 1))))
+}
 
 /** Ties everything together: which screen you are on, and what a button does there. */
 export class App {
   readonly stage: Stage
   readonly input = new Input()
   readonly sound = new Sound()
-  readonly save = loadSave(matchMedia('(pointer: coarse)').matches)
   mode: Mode = 'loading'
   race: Race | null = null
   /** Lets the computer drive, for testing. */
@@ -43,7 +51,7 @@ export class App {
   /** Seconds until the game goes on after a pause, so your thumbs can get back to the pedals. */
   private getReady = 0
 
-  constructor() {
+  constructor(readonly save: Save) {
     this.stage = new Stage(document.getElementById('view') as HTMLCanvasElement, this.save.quality)
     this.stage.rig.view = this.save.view
     this.sound.setVolume(this.save.volume)
@@ -78,28 +86,32 @@ export class App {
     })
   }
 
+  /** Shows the menu right away. The forest and the car follow behind it when they are ready. */
   async start() {
-    const legs = [...document.querySelectorAll<SVGPathElement>('#boot .leg')]
-    const progress = (p: number) => legs.forEach((l, i) => (l.style.strokeDashoffset = String(1 - clamp(p * legs.length - i, 0, 1))))
-    onLoadProgress((p) => progress(p * 0.55))
-    // Everything the first screen needs starts at once. Errors show up where the result is used.
-    void worldFor(this.menu.route)
-    loadSky(this.menu.route.sky.id).catch(() => {})
-    loadCar(this.menu.vehicle).catch(() => {})
-    const [assets] = await Promise.all([loadAssets(this.stage.renderer), initPhysics(), document.fonts.load('800 40px "National Park Variable"'), document.fonts.load('700 20px "National Park Variable"')])
-    onLoadProgress(() => {})
-    this.stage.assets = assets
-    await this.loadRoute(this.menu.route, (p) => progress(0.55 + p * 0.45))
-    progress(1)
-    this.toMenu()
+    this.mode = 'menu'
+    this.stage.rig.showroom = true
+    this.sound.setQuiet(true)
+    this.menu.show()
+    this.placeLoader()
+    addEventListener('resize', () => this.placeLoader())
     requestAnimationFrame((t) => {
       this.last = t
       this.loop(t)
     })
-    const boot = document.getElementById('boot')!
-    boot.classList.add('gone')
-    setTimeout(() => boot.remove(), 600)
+    await this.showRoute()
     await this.prepareMaps()
+  }
+
+  /** What every route needs. Only once. */
+  private async loadBasics() {
+    // Errors show up where the result is used.
+    loadSky(this.menu.route.sky.id).catch(() => {})
+    loadCar(this.menu.vehicle).catch(() => {})
+    onLoadProgress((p) => progress(p * BASICS))
+    const [assets] = await Promise.all([loadAssets(this.stage.renderer, this.save.quality === 'low'), initPhysics(), document.fonts.load('800 40px "National Park Variable"'), document.fonts.load('700 20px "National Park Variable"')])
+    onLoadProgress(() => {})
+    this.stage.assets = assets
+    void this.stage.sharpen()
   }
 
   /** Has the maps next to the chosen one ready before you ask for them. */
@@ -108,13 +120,9 @@ export class App {
     for (const r of ROUTES) if (r.weather === weather && this.mode === 'menu' && this.menu.route.weather === weather) await mapFor(r)
   }
 
+  /** Covers everything with a message. Only the first one counts. */
   fail(text: string) {
-    const boot = document.getElementById('boot')
-    if (boot) {
-      boot.querySelector('svg')?.remove()
-      document.getElementById('boot-text')!.textContent = text
-      return
-    }
+    if (document.getElementById('boot')) return
     const box = document.createElement('div')
     box.id = 'boot'
     box.setAttribute('role', 'alert')
@@ -125,10 +133,11 @@ export class App {
 
   // ------------------------------------------------------------------- loading
 
-  private async loadRoute(cfg: RouteConfig, tick: (p: number) => void = () => {}) {
+  private async loadRoute(cfg: RouteConfig, tick: (p: number) => void) {
     await this.stage.loadRoute(cfg, FONT, tick)
     this.loaded = cfg
     await this.putCar()
+    this.freshCar()
     tick(0.9)
     await this.stage.warmUp()
     tick(1)
@@ -160,21 +169,33 @@ export class App {
 
   private async showCar() {
     await this.loading
-    await this.putCar()
+    await this.putCar().catch((e) => {
+      this.fail(LOST)
+      throw e
+    })
   }
 
   /** Swaps the forest behind the menu. Keeps going until it shows the route that is chosen now. */
   private showRoute(): Promise<void> {
     this.loading ??= (async () => {
+      const first = this.loaded === null
+      const from = first ? BASICS : 0
+      progress(0)
+      if (first) await this.loadBasics()
       while (this.loaded !== this.menu.route) {
         const cfg = this.menu.route
         this.veil.classList.add('on')
-        await Promise.all([wait(300), worldFor(cfg)])
+        await Promise.all([first ? null : wait(300), worldFor(cfg)])
         if (cfg !== this.menu.route) continue
-        await this.loadRoute(cfg)
+        await this.loadRoute(cfg, (p) => progress(from + p * (1 - from)))
       }
       this.veil.classList.remove('on')
-    })().finally(() => (this.loading = null))
+    })()
+      .catch((e) => {
+        this.fail(LOST)
+        throw e
+      })
+      .finally(() => (this.loading = null))
     return this.loading
   }
 
@@ -192,6 +213,7 @@ export class App {
     this.freshCar()
     this.stage.showCar()
     this.menu.show()
+    this.placeLoader()
   }
 
   private freshCar() {
@@ -209,6 +231,7 @@ export class App {
     this.mode = 'loading'
     this.menu.hide()
     this.keep()
+    this.placeLoader()
     await this.showRoute()
     const map = await mapFor(this.menu.route)
     this.begin(map)
@@ -341,6 +364,7 @@ export class App {
       this.save.quality = q
       this.keep()
       this.stage.setQuality(q)
+      void this.stage.sharpen()
     },
     volume: (v) => {
       this.save.volume = v
@@ -444,30 +468,47 @@ export class App {
     carView!.dirt = clamp(carView!.dirt + change * dt, 0.08, weather === 'dry' ? 0.95 : weather === 'rain' ? 0.8 : 0.6)
   }
 
-  /** Tells the camera which part of the screen is not covered by the menu or the results. */
-  private frameCar() {
-    const { rig } = this.stage
+  /** The part of the screen that is not covered by the menu or the results, in pixels. */
+  private freeSpace() {
     const box = (query: string) => document.querySelector(query)?.getBoundingClientRect()
     const upright = innerWidth <= innerHeight
-    let [left, right, top, bottom] = [0, innerWidth, 0, innerHeight]
+    const free = { left: 0, right: innerWidth, top: 0, bottom: innerHeight }
     if (this.mode === 'menu') {
       const tools = box('.tools')!
       const card = box('.garage')!
       if (upright) {
         // The strip above the card. On the shortest phones that is next to nothing, so there the car stands behind the buttons.
-        bottom = card.top + this.menu.root.scrollTop
-        top = Math.min(tools.bottom - 6, bottom - 60)
+        free.bottom = card.top + this.menu.root.scrollTop
+        free.top = Math.min(tools.bottom - 6, free.bottom - 60)
       } else {
-        left = box('.sheet')!.right
-        bottom = card.top
-        top = tools.bottom / 2
+        free.left = box('.sheet')!.right
+        free.bottom = card.top
+        free.top = tools.bottom / 2
       }
     } else {
       // Beside the results, unless they take up nearly the whole width.
       const edge = box('.result')?.left ?? 0
-      if (!upright && edge > innerWidth * 0.25) right = edge
+      if (!upright && edge > innerWidth * 0.25) free.right = edge
     }
-    rig.free = { left: left / innerWidth, right: right / innerWidth, top: top / innerHeight, bottom: bottom / innerHeight }
+    return free
+  }
+
+  private frameCar() {
+    const { left, right, top, bottom } = this.freeSpace()
+    this.stage.rig.free = { left: left / innerWidth, right: right / innerWidth, top: top / innerHeight, bottom: bottom / innerHeight }
+  }
+
+  /** Puts the loading sign where the car is going to stand. */
+  private placeLoader() {
+    const { left, right, top, bottom } = this.freeSpace()
+    const { style, classList } = document.getElementById('loader')!
+    classList.toggle('small', this.mode === 'menu')
+    // On the very shortest phones there is only room behind the buttons.
+    classList.toggle('none', this.mode === 'menu' && bottom - top < 70)
+    style.setProperty('--left', `${left}px`)
+    style.setProperty('--right', `${innerWidth - right}px`)
+    style.setProperty('--top', `${top}px`)
+    style.setProperty('--bottom', `${innerHeight - bottom}px`)
   }
 
   /** Vehicle by id, for the test tools. */

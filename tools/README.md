@@ -9,6 +9,8 @@ Not needed to play or build the game.
 - `tour.mjs`: dents, mud, the ford, the bridge, all cameras and quality levels.
 - `listen.mjs`: records what the game plays, every sound on its own track, so you can measure it. Run one at a time.
 - `weather.mjs`: drives several routes in one browser, chosen through the menu, and takes pictures.
+- `loading.mjs`: how long it takes before you see the menu, the map and the car, on a first and a second visit.
+- `fits.mjs`: checks the menu at many window sizes.
 - `menu.mjs`: pictures of the start screen for every route.
 - `shot.mjs`: pictures at chosen moments. `perf.mjs`: what every part of the scene costs per frame.
 

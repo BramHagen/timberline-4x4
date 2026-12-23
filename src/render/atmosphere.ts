@@ -193,34 +193,6 @@ export const define = (material: THREE.Material, defines: Record<string, string 
   material.defines = { ...material.defines, ...defines }
 }
 
-/** Finds the sun in the sky picture, so light and shadows match what you see. */
-const findSun = (pixels: Uint8ClampedArray, w: number, h: number): THREE.Vector3 => {
-  let best = -1
-  let bx = 0
-  let by = 0
-  let weight = 0
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4
-      best = Math.max(best, pixels[i] + pixels[i + 1] + pixels[i + 2])
-    }
-  let first = -1
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4
-      if (pixels[i] + pixels[i + 1] + pixels[i + 2] < best - 3) continue
-      if (first < 0) first = x
-      if (Math.abs(x - first) > w / 8) continue
-      bx += x
-      by += y
-      weight++
-    }
-  const az = ((bx / weight + 0.5) / w) * Math.PI * 2
-  // The picture runs from straight up to 6 degrees below the horizon.
-  const el = ((90 - ((by / weight + 0.5) / h) * 96) * Math.PI) / 180
-  return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az))
-}
-
 const skyShader = {
   vertexShader: /* glsl */ `
 varying vec3 vDir;
@@ -292,20 +264,8 @@ export class Sky {
     scene.fog = new THREE.FogExp2(0x000000, 0.001)
   }
 
-  apply(renderer: THREE.WebGLRenderer, cfg: SkyConfig, picture: THREE.Texture) {
-    const image = picture.image as ImageBitmap
-    const w = 512
-    const h = 128
-    const canvas = new OffscreenCanvas(w, h)
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    // The bitmap is stored upside down for WebGL; turn it back to read it.
-    ctx.translate(0, h)
-    ctx.scale(1, -1)
-    ctx.drawImage(image, 0, 0, w, h)
-    const dir = findSun(ctx.getImageData(0, 0, w, h).data, w, h)
-    const el = Math.max(Math.asin(dir.y), (cfg.minElevation * Math.PI) / 180)
-    const az = Math.atan2(dir.x, dir.z)
-    shared.uSunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az))
+  apply(renderer: THREE.WebGLRenderer, cfg: SkyConfig, picture: THREE.Texture, sun: [number, number, number]) {
+    shared.uSunDir.value.set(...sun)
     shared.uFogColor.value.setRGB(...cfg.fogColor)
     shared.uFogSun.value.setRGB(...cfg.fogSun)
     shared.uFogDensity.value = cfg.fogDensity
