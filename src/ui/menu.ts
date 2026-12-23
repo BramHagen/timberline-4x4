@@ -1,6 +1,7 @@
-import { clockText, medalFor } from '../game/race'
+import { goldsInAll, goldsWith, medalFor, ownsCar, ownsPaint, type Prize } from '../game/medals'
+import { clockText } from '../game/race'
 import type { Save } from '../game/save'
-import { statsOf, VEHICLES, type VehicleSpec, type VehicleStats } from '../game/vehicles'
+import { statsOf, VEHICLES, type Paint, type VehicleSpec, type VehicleStats } from '../game/vehicles'
 import { ROUTES, WEATHERS, type RouteConfig } from '../world/routes'
 import { Recent, sheetFor, worldFor } from '../world/worlds'
 import { h, icon } from './dom'
@@ -16,7 +17,7 @@ const LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
 export interface MenuEvents {
   route(cfg: RouteConfig): void
   vehicle(spec: VehicleSpec): void
-  paint(spec: VehicleSpec, index: number): void
+  paint(paint: Paint): void
   drive(): void
   settings(): void
   help(): void
@@ -32,12 +33,17 @@ export class Menu {
   private readonly routes = h('div.routes', { role: 'radiogroup', 'aria-label': 'Route' })
   private readonly garage = h('section.garage', { 'aria-label': 'Vehicle' })
   private drawing = 0
+  /** The car in the picture. It can be one you have not won yet, and those are never saved as your choice. */
+  private looking: VehicleSpec
+  /** A colour you have not won yet, only to see it. */
+  private trying: Paint | null = null
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   constructor(
     private readonly save: Save,
     private readonly on: MenuEvents,
   ) {
+    this.looking = VEHICLES.find((v) => v.id === save.vehicle)!
     this.root = h(
       'main.menu', { hidden: true },
       h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.frame', null, h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas)), this.about, h('div.trips', null, this.weather, this.routes)),
@@ -51,11 +57,27 @@ export class Menu {
     return ROUTES.find((r) => r.id === this.save.route)!
   }
   get vehicle(): VehicleSpec {
-    return VEHICLES.find((v) => v.id === this.save.vehicle)!
+    return this.looking
+  }
+  get paint(): Paint {
+    return this.trying ?? this.vehicle.paints[this.save.paint[this.vehicle.id] ?? 0]
+  }
+  /** False for a car you still have to win. */
+  get ready(): boolean {
+    return ownsCar(this.save.best, this.vehicle)
+  }
+
+  /** Puts something you just won in the picture, ready to drive. */
+  take({ vehicle, paint }: Prize) {
+    this.looking = vehicle
+    this.save.vehicle = vehicle.id
+    if (paint) this.save.paint[vehicle.id] = vehicle.paints.indexOf(paint)
   }
 
   show() {
     this.root.hidden = false
+    // A run can bring medals, and medals can bring a car or a colour.
+    this.showVehicle()
     this.showRoutes()
     void this.showMap()
     this.routes.querySelector(':checked')?.closest('label')?.scrollIntoView({ block: 'nearest' })
@@ -65,6 +87,7 @@ export class Menu {
 
   hide() {
     this.root.hidden = true
+    this.trying = null
     this.drawing++
   }
 
@@ -93,7 +116,7 @@ export class Menu {
     )
     this.routes.replaceChildren(
       ...ROUTES.filter((r) => r.weather === weather).map((r) => {
-        const best = this.save.best[r.id]
+        const best = this.save.best[this.vehicle.id]?.[r.id]
         const medal = best && medalFor(r, best.time)
         return h(
           'label.route', null,
@@ -143,13 +166,18 @@ export class Menu {
   private step(by: number) {
     const i = VEHICLES.indexOf(this.vehicle)
     const next = VEHICLES[(i + by + VEHICLES.length) % VEHICLES.length]
-    this.save.vehicle = next.id
+    this.looking = next
+    this.trying = null
+    if (this.ready) this.save.vehicle = next.id
     this.showVehicle(by)
+    // Every car has its own medals.
+    this.showRoutes()
     this.on.vehicle(next)
   }
 
   private showVehicle(focus = 0) {
     const v = this.vehicle
+    const { best } = this.save
     const stats = statsOf(v)
     const before = [...this.garage.querySelectorAll<HTMLElement>('.stat i')].map((i) => i.style.getPropertyValue('--v'))
     const bars = STATS.map(([key, name], k) => {
@@ -158,29 +186,42 @@ export class Menu {
       requestAnimationFrame(() => requestAnimationFrame(() => bar.style.setProperty('--v', stats[key].toFixed(3))))
       return h('div.stat', null, h('span', null, name), bar)
     })
-    const chosen = this.save.paint[v.id] ?? 0
+    const golds = goldsWith(best, v)
+    const kind = h('p')
+    const describe = () =>
+      kind.replaceChildren(
+        ...(this.trying
+          ? [`Win gold on all ${ROUTES.length} routes, now ${golds}`]
+          : [`${v.kind} `, h('span.tally', { title: `Gold on ${golds} of ${ROUTES.length} routes with this car` }, h('i.medal.gold'), h('span', null, `${golds}/${ROUTES.length}`), h('span.unseen', null, ' gold medals'))]),
+      )
+    describe()
     const prev = h('button', { 'aria-label': 'Previous vehicle', onclick: () => this.step(-1) }, icon('prev') as unknown as Node)
     const next = h('button', { 'aria-label': 'Next vehicle', onclick: () => this.step(1) }, icon('next') as unknown as Node)
     this.garage.replaceChildren(
       h(
         'div', null,
-        h('div.who', null, prev, h('div', { 'aria-live': 'polite' }, h('h2', null, v.name), h('p', null, v.kind)), next),
+        h('div.who', null, prev, h('div', { 'aria-live': 'polite' }, h('h2', null, v.name), kind), next),
         h('p.blurb', null, v.blurb),
         h(
           'div.paints', { role: 'radiogroup', 'aria-label': 'Paint' },
-          ...v.paints.map((p, i) =>
-            h('label', { title: p.name, style: `--c:${p.color}` }, h('input', {
-              type: 'radio', name: 'paint', checked: i === chosen, 'aria-label': p.name,
+          ...v.paints.map((p, i) => {
+            const mine = ownsPaint(best, v, p)
+            return h(`label${p.metal ? '.metal' : ''}`, { title: p.name, style: `--c:${p.color}` }, h('input', {
+              type: 'radio', name: 'paint', checked: p === this.paint, 'aria-label': mine ? p.name : `${p.name}, not won yet`,
               onchange: () => {
-                this.save.paint[v.id] = i
-                this.on.paint(v, i)
+                this.trying = mine ? null : p
+                if (mine) this.save.paint[v.id] = i
+                describe()
+                this.on.paint(p)
               },
-            })),
-          ),
+            }), mine ? null : (icon('lock') as unknown as Node))
+          }),
         ),
       ),
       h('div.stats', null, ...bars),
-      h('button.go', { onclick: () => this.on.drive() }, 'Drive'),
+      this.ready
+        ? h('button.go', { onclick: () => this.on.drive() }, 'Drive')
+        : h('button.go.locked', { disabled: true }, icon('lock') as unknown as Node, h('b', null, `${goldsInAll(best)} of ${v.golds}`), h('span', null, ' gold medals to unlock')),
     )
     if (focus) (focus < 0 ? prev : next).focus()
   }

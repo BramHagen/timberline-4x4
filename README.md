@@ -24,10 +24,11 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
   | Rain | Drizzle loop | Muddy hollow | Night rain | High water |
   | Snow | First snow | White ridge | Blizzard | Whiteout |
 
-- **Three vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The bars on their cards are checked against the driving physics by a test.
+- **Four vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The Kestrel, a light rally buggy, has to be won. The bars on their cards are checked against the driving physics by a test.
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
 - **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
-- **Medals and best times.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
+- **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
+- **Things to win.** Six gold medals, in any vehicles, bring you the Kestrel. Gold on all twelve routes with one vehicle brings gold paint for that vehicle.
 
 ## Controls
 

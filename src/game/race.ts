@@ -1,6 +1,6 @@
-import type { RouteConfig } from '../world/routes'
 import { heightAt, type Control, type World } from '../world/worldgen'
 import type { Controls, Vehicle } from '../physics/vehicle'
+import { medalFor, type Medal } from './medals'
 
 export const COUNTDOWN = 3
 /** Seconds added when you ask to be put back. */
@@ -12,7 +12,6 @@ export const WRECK_PAUSE = 2.8
 const BACK = 6
 
 export type Phase = 'countdown' | 'driving' | 'wrecked' | 'finished'
-export type Medal = 'gold' | 'silver' | 'bronze'
 export type Hint = 'flipped' | 'stuck' | null
 
 export interface Result {
@@ -36,9 +35,6 @@ export interface RaceEvents {
   moved?(why: 'wreck' | 'reset' | 'water'): void
   finished?(r: Result): void
 }
-
-export const medalFor = (cfg: RouteConfig, time: number): Medal | null =>
-  time <= cfg.medals[0] ? 'gold' : time <= cfg.medals[1] ? 'silver' : time <= cfg.medals[2] ? 'bronze' : null
 
 /** Position of a point as seen from a gate: how far past it, and how far to the left. */
 const fromGate = (c: Control, x: number, z: number) => {

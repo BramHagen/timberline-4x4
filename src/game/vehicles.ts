@@ -1,3 +1,12 @@
+export interface Paint {
+  name: string
+  color: string
+  /** Polished metal instead of lacquer. */
+  metal?: boolean
+  /** You get it for gold on every route with this car. */
+  prize?: boolean
+}
+
 export interface VehicleSpec {
   id: string
   name: string
@@ -37,8 +46,12 @@ export interface VehicleSpec {
   comHeight: number
   /** Body box: half width, bottom, waist height, roof height, front and rear end. */
   body: { halfWidth: number; bottom: number; waist: number; roof: number; front: number; rear: number; cabinFront: number; cabinRear: number }
-  paints: { name: string; color: string }[]
+  paints: Paint[]
+  /** How many gold medals it takes to get this car. */
+  golds?: number
 }
+
+const GOLD: Paint = { name: 'Gold', color: '#ffbf45', metal: true, prize: true }
 
 export const VEHICLES: VehicleSpec[] = [
   {
@@ -73,6 +86,7 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Sand', color: '#b39b70' },
       { name: 'Lake blue', color: '#3b5f78' },
       { name: 'Rescue red', color: '#8e2a20' },
+      GOLD,
     ],
   },
   {
@@ -107,6 +121,7 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Pearl', color: '#d9d8d2' },
       { name: 'Pine', color: '#1f3d33' },
       { name: 'Copper', color: '#8a4a26' },
+      GOLD,
     ],
   },
   {
@@ -141,6 +156,43 @@ export const VEHICLES: VehicleSpec[] = [
       { name: 'Bone', color: '#cfc7b4' },
       { name: 'Slate', color: '#37444d' },
       { name: 'Bottle green', color: '#24402b' },
+      GOLD,
+    ],
+  },
+  {
+    id: 'kestrel',
+    name: 'Kestrel',
+    kind: 'Rally buggy',
+    blurb: 'Light, quick and at home in the air. Only tubes around you, so avoid trees.',
+    golds: 6,
+    mass: 1320,
+    power: 150,
+    gears: [34, 57, 83, 113, 143],
+    redline: 5600,
+    cylinders: 4,
+    wheelRadius: 0.42,
+    wheelWidth: 0.29,
+    track: 1.72,
+    frontAxle: 1.42,
+    rearAxle: -1.3,
+    springHz: 1.7,
+    damping: 0.46,
+    travel: 0.38,
+    antiRoll: 0.45,
+    grip: 1.17,
+    steerAngle: 0.6,
+    steerRate: 3.4,
+    brakes: 0.95,
+    drag: 1.0,
+    toughness: 0.6,
+    comHeight: 0.56,
+    body: { halfWidth: 0.97, bottom: 0.46, waist: 1.12, roof: 1.92, front: 2.12, rear: -1.98, cabinFront: 0.7, cabinRear: -1.3 },
+    paints: [
+      { name: 'Signal orange', color: '#c4591a' },
+      { name: 'Glacier', color: '#7fa3ad' },
+      { name: 'Chalk', color: '#d6d3c8' },
+      { name: 'Night blue', color: '#1d2b4a' },
+      GOLD,
     ],
   },
 ]

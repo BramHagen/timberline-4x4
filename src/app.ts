@@ -1,6 +1,7 @@
 import { Sound } from './audio/sound'
 import { clamp } from './core/math'
 import { Autopilot } from './game/autopilot'
+import { goldsInAll, wonBetween, type Bests, type Prize } from './game/medals'
 import { COUNTDOWN, Race, RESET_PENALTY, type Result } from './game/race'
 import { storeSave, type Save } from './game/save'
 import { VEHICLES } from './game/vehicles'
@@ -46,6 +47,8 @@ export class App {
   private dialog: HTMLDialogElement | null = null
   private loaded: RouteConfig | null = null
   private loading: Promise<void> | null = null
+  /** Another car on its way into the picture. */
+  private swapping: Promise<void> | null = null
   private last = 0
   private owed = 0
   private carTurn = 0
@@ -66,12 +69,12 @@ export class App {
       vehicle: () => {
         this.sound.click()
         this.keep()
-        void this.showCar()
+        this.swapping = this.showCar()
       },
-      paint: (v, i) => {
+      paint: (paint) => {
         this.sound.click()
         this.keep()
-        this.stage.carView?.setPaint(v.paints[i].color)
+        this.stage.carView?.setPaint(paint)
       },
       drive: () => void this.drive(),
       settings: () => this.show(showSettings(this.save, this.settings, () => (this.dialog = null))),
@@ -149,7 +152,7 @@ export class App {
   private async putCar() {
     const spec = this.menu.vehicle
     const turn = ++this.carTurn
-    const view = await CarView.create(spec, spec.paints[this.save.paint[spec.id] ?? 0].color)
+    const view = await CarView.create(spec, this.menu.paint)
     // Someone who clicks through quickly only gets the last one.
     if (turn !== this.carTurn) return
     this.stage.setVehicle(spec, view)
@@ -204,7 +207,7 @@ export class App {
 
   // ------------------------------------------------------------------- screens
 
-  private toMenu() {
+  private toMenu(prize?: Prize) {
     this.mode = 'menu'
     this.race = null
     this.getReady = 0
@@ -215,6 +218,11 @@ export class App {
     this.sound.setQuiet(true)
     this.freshCar()
     this.stage.showCar()
+    if (prize) {
+      this.menu.take(prize)
+      this.keep()
+      this.swapping = this.showCar()
+    }
     this.menu.show()
     this.placeLoader()
   }
@@ -228,7 +236,7 @@ export class App {
   }
 
   private async drive() {
-    if (this.mode === 'loading') return
+    if (this.mode === 'loading' || !this.menu.ready) return
     this.sound.unlock()
     this.sound.click()
     this.mode = 'loading'
@@ -236,6 +244,7 @@ export class App {
     this.keep()
     this.placeLoader()
     await this.showRoute()
+    await this.swapping
     const map = await mapFor(this.menu.route)
     this.begin(map)
   }
@@ -249,6 +258,8 @@ export class App {
     stage.placeCar(start.x, start.y + 0.1, start.z, start.heading)
     stage.post.fade = 0
     stage.carView!.lights = cfg.sky.night > 0
+    // Not the colour you were only looking at.
+    stage.carView!.setPaint(this.menu.paint)
     const { props } = stage
     this.race = new Race(stage.world!, stage.car!, {
       count: (n) => this.count(n),
@@ -281,7 +292,7 @@ export class App {
       finished: (r) => void this.finish(r),
     })
     props!.setNext(0, this.race.total)
-    hud.start(map, save.best[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
+    hud.start(map, save.best[stage.car!.spec.id]?.[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
     save.taught = true
     this.keep()
     this.input.enabled = true
@@ -295,8 +306,11 @@ export class App {
 
   private async finish(r: Result) {
     const cfg = this.loaded!
-    const before = this.save.best[cfg.id] ?? null
-    if (!before || r.time < before.time) this.save.best[cfg.id] = { time: r.time, splits: r.splits, vehicle: this.menu.vehicle.id }
+    const { best } = this.save
+    const car = this.race!.car.spec
+    const had: Bests = structuredClone(best)
+    const before = had[car.id]?.[cfg.id] ?? null
+    if (!before || r.time < before.time) (best[car.id] ??= {})[cfg.id] = { time: r.time, splits: r.splits }
     this.keep()
     this.stage.props!.touch(0, this.stage.time)
     this.sound.finish(r.medal !== null)
@@ -307,7 +321,8 @@ export class App {
     this.hud.hide()
     this.stage.rig.showroom = true
     this.stage.rig.side = 0.75
-    this.show(showResult(cfg, r, before, { again: () => this.again(), menu: () => this.toMenu() }), true)
+    const news = { newGold: goldsInAll(best) > goldsInAll(had), won: wonBetween(had, best) }
+    this.show(showResult({ route: cfg, car, result: r, before, best, ...news }, { again: () => this.again(), menu: (prize) => this.toMenu(prize) }), true)
   }
 
   private again() {

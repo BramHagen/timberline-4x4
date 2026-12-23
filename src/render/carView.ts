@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, damp } from '../core/math'
-import type { VehicleSpec } from '../game/vehicles'
+import type { Paint, VehicleSpec } from '../game/vehicles'
 import type { Impact, Vehicle } from '../physics/vehicle'
 import { loadModel } from './assets'
 import { patch, shared } from './atmosphere'
@@ -182,14 +182,14 @@ export class CarView {
   }
   private brake = 0
 
-  static async create(spec: VehicleSpec, paint: string) {
+  static async create(spec: VehicleSpec, paint: Paint) {
     return new CarView(spec, await loadCar(spec), paint)
   }
 
   private constructor(
     readonly spec: VehicleSpec,
     model: Model,
-    paint: string,
+    paint: Paint,
   ) {
     this.bodyDents = dentsOf(model.body)
     this.glassDents = dentsOf(model.glass)
@@ -213,9 +213,12 @@ export class CarView {
     else this.uniforms.uSoil.value.set(0.135, 0.098, 0.064)
   }
 
-  setPaint(hex: string) {
-    const c = new THREE.Color(hex)
-    this.uniforms.uTint.value[indexOf('paint')].set(c.r, c.g, c.b)
+  setPaint({ color, metal }: Paint) {
+    const c = new THREE.Color(color)
+    const at = indexOf('paint')
+    this.uniforms.uTint.value[at].set(c.r, c.g, c.b)
+    const [rough, metalness, coat] = metal ? [0.12, 1, 1] : SURFACES.paint.slice(3)
+    this.uniforms.uSurf.value[at].set(rough, metalness, coat)
   }
 
   private solid(wheel: boolean) {
@@ -264,7 +267,11 @@ diffuseColor.rgb = mix(mix(vTint, vec3(0.16, 0.155, 0.15), bare * 0.8), uSoil * 
 float ambientOcclusion = clamp(vShade * 1.08, 0.0, 1.0);
 reflectedLight.indirectDiffuse *= uOpen * ambientOcclusion; reflectedLight.indirectSpecular *= uOpen * mix(1.0, ambientOcclusion, 0.7);
 clearcoatSpecularIndirect *= mix(0.45, 1.25, uOpen) * mix(1.0, ambientOcclusion, 0.7);
-reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, 0.5);`,
+reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, 0.5);
+// Only gold paint is both metal and lacquered. A forest is a dark thing to mirror, so it gets more of it, and fewer sparks from the sun along its edges.
+float gild = step(0.5, vSurf.y * vSurf.z) * (1.0 - dirt) * (1.0 - bare);
+reflectedLight.indirectSpecular *= 1.0 + 2.2 * gild;
+reflectedLight.directSpecular *= 1.0 - 0.75 * gild;`,
         )
     })
     return m

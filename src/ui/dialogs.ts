@@ -1,8 +1,10 @@
+import { goldsInAll, goldsWith, ownsCar, type Best, type Bests, type Prize } from '../game/medals'
 import { clockText, gapText, type Result } from '../game/race'
-import type { Best, Save } from '../game/save'
+import type { Save } from '../game/save'
+import { VEHICLES, type VehicleSpec } from '../game/vehicles'
 import { VIEWS } from '../render/cameraRig'
 import type { QualityName } from '../render/quality'
-import type { RouteConfig } from '../world/routes'
+import { ROUTES, type RouteConfig } from '../world/routes'
 import { h } from './dom'
 
 const open = (d: HTMLDialogElement, onclose: () => void) => {
@@ -80,8 +82,27 @@ export const showPause = (save: Save, lights: boolean, wild: boolean, on: Settin
   return open(d, () => then())
 }
 
-export const showResult = (route: RouteConfig, r: Result, before: Best | null, on: { again(): void; menu(): void }) => {
-  let then: () => void = on.menu
+/** How far you are, on the moment a medal is added. */
+const tally = (best: Bests, car: VehicleSpec) => {
+  const next = VEHICLES.find((v) => !ownsCar(best, v))
+  return ` Gold medals: ${goldsWith(best, car)} of ${ROUTES.length} with the ${car.name}${next ? `, ${goldsInAll(best)} of ${next.golds} for a new car` : ''}.`
+}
+
+export interface Finish {
+  route: RouteConfig
+  car: VehicleSpec
+  result: Result
+  /** Your best with this car until now. */
+  before: Best | null
+  /** All times, this one included. */
+  best: Bests
+  /** The first gold on this route with this car. */
+  newGold: boolean
+  won: Prize[]
+}
+
+export const showResult = ({ route, car, result: r, before, best, newGold, won }: Finish, on: { again(): void; menu(prize?: Prize): void }) => {
+  let then: () => void = () => on.menu(won[0])
   const leave = (next: () => void) => () => {
     then = next
     d.close()
@@ -89,7 +110,7 @@ export const showResult = (route: RouteConfig, r: Result, before: Best | null, o
   const record = !before || r.time < before.time
   const medal = r.medal ? { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }[r.medal] : null
   const next = !r.medal ? route.medals[2] : r.medal === 'bronze' ? route.medals[1] : r.medal === 'silver' ? route.medals[0] : null
-  const line = before ? (record ? `${(before.time - r.time).toFixed(1)} s faster than your best` : `Your best is ${clockText(before.time)}`) : 'Your first time on this route'
+  const line = before ? (record ? `${(before.time - r.time).toFixed(1)} s faster than your best` : `Your best is ${clockText(before.time)}`) : `Your first time here with the ${car.name}`
   const care = r.wrecks ? `${r.wrecks} ${r.wrecks === 1 ? 'wreck' : 'wrecks'}` : r.damage < 1 ? 'Not a scratch' : `${Math.round(r.damage)}% damage`
   const d: HTMLDialogElement = h<HTMLDialogElement>(
     'dialog.result', { 'aria-label': 'Result' },
@@ -98,7 +119,8 @@ export const showResult = (route: RouteConfig, r: Result, before: Best | null, o
       'div.total', null, h('b', null, clockText(r.time)),
       h('span', null, h(`i.medal.${r.medal ?? 'none'}`), h('strong', null, medal ?? 'No medal yet'), h('br'), line),
     ),
-    h('p.note', null, `${care}${r.resets ? `, ${r.resets} ${r.resets === 1 ? 'reset' : 'resets'}` : ''}.${next ? ` ${r.medal === 'silver' ? 'Gold' : r.medal === 'bronze' ? 'Silver' : 'Bronze'} is ${clockText(next, 0)}.` : ''}`),
+    h('p.note', null, `${care}${r.resets ? `, ${r.resets} ${r.resets === 1 ? 'reset' : 'resets'}` : ''}.${next ? ` ${r.medal === 'silver' ? 'Gold' : r.medal === 'bronze' ? 'Silver' : 'Bronze'} is ${clockText(next, 0)}.` : ''}${newGold ? tally(best, car) : ''}`),
+    ...won.map(({ vehicle, paint }) => h('p.prize', null, h('strong', null, paint ? `${paint.name} paint for the ${vehicle.name}` : `New car: the ${vehicle.name}`), paint ? `You won all ${ROUTES.length} routes with it.` : `You have ${vehicle.golds} gold medals.`)),
     h(
       'table.splits', null,
       h('thead', null, h('tr', null, h('th', null, 'Control'), h('th', null, 'Leg'), h('th', null, 'Time'), before ? h('th', null, 'Best') : null)),
@@ -107,7 +129,7 @@ export const showResult = (route: RouteConfig, r: Result, before: Best | null, o
         return h('tr', null, h('td', null, i === r.splits.length - 1 ? 'Finish' : String(i + 1)), h('td', null, clockText(t - (r.splits[i - 1] ?? 0))), h('td', null, clockText(t)), before ? h(`td.${gap <= 0 ? 'quick' : 'slow'}`, null, gapText(gap)) : null)
       })),
     ),
-    h('div.row', null, h('button.button.main', { onclick: leave(on.again), autofocus: true }, 'Drive again'), h('button.button', { onclick: leave(on.menu) }, 'Choose a route')),
+    h('div.row', null, h('button.button.main', { onclick: leave(on.again), autofocus: true }, 'Drive again'), h('button.button', { onclick: leave(() => on.menu(won[0])) }, won[0] ? (won[0].paint ? 'See the colour' : 'See the car') : 'Choose a route')),
   )
   return open(d, () => then())
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSave } from '../src/game/save'
+import { parseSave, type Save } from '../src/game/save'
 import { ROUTES, WEATHERS } from '../src/world/routes'
 
 const splits = Array.from({ length: ROUTES[0].controls + 1 }, (_, i) => i + 1)
@@ -20,12 +20,26 @@ describe('saved data', () => {
   })
   it('comes back the way it was stored', () => {
     const s = parseSave(null)
-    Object.assign(s, { route: 'last-light', vehicle: 'drover', quality: 'high', volume: 0.2, view: 'hood', taught: true, paint: { drover: 2 }, best: { 'morning-loop': { time: 140, splits, vehicle: 'warden' } } })
+    Object.assign(s, { route: 'last-light', vehicle: 'drover', quality: 'high', volume: 0.2, view: 'hood', taught: true, paint: { drover: 2 }, best: { warden: { 'morning-loop': { time: 140, splits } }, drover: { 'morning-loop': { time: 150, splits } } } })
     expect(parseSave(JSON.stringify(s))).toEqual(s)
   })
   it('survives nonsense', () => {
     for (const t of ['', '{', 'null', '5', '[]', '"x"']) expect(parseSave(t)).toEqual(parseSave(null))
-    const odd = { route: 'moon', vehicle: 7, quality: 'ultra', volume: 9, view: 'x', paint: { warden: 99 }, best: { 'morning-loop': { time: 100, splits: [1, 2] }, 'ridge-run': null } }
+    const odd = { route: 'moon', vehicle: 7, quality: 'ultra', volume: 9, view: 'x', paint: { warden: 99 }, best: { warden: { 'morning-loop': { time: 100, splits: [1, 2] }, 'ridge-run': null }, meridian: null, moon: 3 } }
     expect(parseSave(JSON.stringify(odd))).toEqual({ ...parseSave(null), volume: 1 })
+  })
+  it('moves times from before every car had its own medals to the car that drove them', () => {
+    const old = { route: 'ridge-run', vehicle: 'meridian', best: { 'morning-loop': { time: 140, splits, vehicle: 'drover' }, 'drizzle-loop': { time: 200, splits, vehicle: 'warden' }, 'first-snow': { time: 160, splits, vehicle: 'moon' } } }
+    const s = parseSave(JSON.stringify(old))
+    expect(s.best).toEqual({ drover: { 'morning-loop': { time: 140, splits } }, warden: { 'drizzle-loop': { time: 200, splits } } })
+    // And reading it once more changes nothing.
+    expect(parseSave(JSON.stringify(s))).toEqual(s)
+  })
+  it('does not hand out a car or colour you have not won', () => {
+    const ask = { vehicle: 'kestrel', paint: { warden: 4, kestrel: 1 } }
+    expect(parseSave(JSON.stringify(ask))).toMatchObject({ vehicle: 'warden', paint: { kestrel: 1 } })
+    expect(parseSave(JSON.stringify(ask)).paint.warden).toBeUndefined()
+    const best: Save['best'] = { warden: Object.fromEntries(ROUTES.map((r) => [r.id, { time: r.medals[0], splits: Array(r.controls + 1).fill(9) }])) }
+    expect(parseSave(JSON.stringify({ ...ask, best }))).toMatchObject({ vehicle: 'kestrel', paint: { warden: 4 } })
   })
 })

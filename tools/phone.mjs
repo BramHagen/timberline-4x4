@@ -13,7 +13,7 @@ try {
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(size, m.text().slice(0, 300)))
     const shot = (name) => page.screenshot({ path: `${out}-${size}-${name}.jpg`, type: 'jpeg', quality: 88 })
     // A best run already exists, so the messages at the controls are the long version.
-    await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, quality: 'low', taught: true, best: { [route]: { time: 150, splits: Array.from({ length: 11 }, (_, i) => 13 * (i + 1)), vehicle: 'warden' } } })), process.env.ROUTE ?? 'morning-loop')
+    await page.addInitScript((route) => localStorage.setItem('timberline-4x4', JSON.stringify({ route, quality: 'low', taught: true, best: { warden: { [route]: { time: 150, splits: Array.from({ length: 11 }, (_, i) => 13 * (i + 1)) } } } })), process.env.ROUTE ?? 'morning-loop')
     await page.goto(`${base}?dev`)
     await page.waitForFunction(() => window.ready, null, { timeout: 60000 })
     await page.waitForTimeout(700)

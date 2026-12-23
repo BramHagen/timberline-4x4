@@ -58,7 +58,7 @@ try {
   say(end)
   await page.waitForTimeout(3600)
   await shot('result')
-  say({ saved: await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('timberline-4x4')).best)) })
+  say({ saved: await page.evaluate(() => JSON.parse(localStorage.getItem('timberline-4x4')).best) })
   await page.click('dialog .button:not(.main)')
   await page.waitForTimeout(1500)
   await shot('menu2')

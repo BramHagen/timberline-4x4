@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clockText, COUNTDOWN, gapText, medalFor, Race, RESET_PENALTY, WRECK_PAUSE, type RaceEvents } from '../src/game/race'
+import { clockText, COUNTDOWN, gapText, Race, RESET_PENALTY, WRECK_PAUSE, type RaceEvents } from '../src/game/race'
+import { medalFor } from '../src/game/medals'
 import type { Vehicle } from '../src/physics/vehicle'
 import { ROUTES } from '../src/world/routes'
 import { flatWorld } from './flat'

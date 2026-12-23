@@ -27,6 +27,7 @@ export const setText = (el: HTMLElement, text: string) => {
 const ICONS = {
   prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pause: 'M8 5v14M16 5v14',
   reset: 'M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6',
+  lock: 'M5.5 11h13v9h-13zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
 }
 export const icon = (name: keyof typeof ICONS): SVGElement => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

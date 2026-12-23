@@ -1,6 +1,6 @@
 import { clamp } from '../core/math'
 import { clockText, gapText, type Race } from '../game/race'
-import type { Best } from '../game/save'
+import type { Best } from '../game/medals'
 import type { Input } from '../input/input'
 import { h, icon, ownTouch, setText } from './dom'
 import { MAP, trailPath, type RouteMap } from './map'
