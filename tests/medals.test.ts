@@ -19,14 +19,14 @@ describe('medals', () => {
     expect(goldsInAll(mine)).toBe(4)
     expect(medalFor(ROUTES[5], mine.best.warden[ROUTES[5].id].time)).toBe('silver')
   })
-  it('go up to the time of the creator, as the clock showed it', () => {
+  it('go up to diamond, for the same time on the clock', () => {
     for (const r of ROUTES) {
-      expect([r.creator! - 5, r.creator! + 0.099, r.creator! + 0.101].map((t) => medalFor(r, t))).toEqual(['creator', 'creator', 'platinum'])
-      expect(r.platinum - r.creator!).toBeGreaterThan(3)
+      expect([r.diamond! - 5, r.diamond! + 0.099, r.diamond! + 0.101].map((t) => medalFor(r, t))).toEqual(['diamond', 'diamond', 'platinum'])
+      expect(r.platinum - r.diamond!).toBeGreaterThan(3)
     }
     // Not driven yet.
     for (const r of NIGHTS) expect(medalFor(r, 60)).toBe('platinum')
-    const best = log({ drover: times(ROUTES, (r) => r.creator! + 0.05) })
+    const best = log({ drover: times(ROUTES, (r) => r.diamond! + 0.05) })
     expect([goldsWith(best, drover), ownsPaint(best, drover, paint(drover, 'gold')), ownsCar(best, kestrel), ownsCar(best, original)]).toEqual([12, true, true, true])
   })
   it('only tell you about the next one', () => {
@@ -35,7 +35,7 @@ describe('medals', () => {
     expect(shown()).toEqual(['gold', 'silver', 'bronze'])
     expect(shown(r.medals[0] + 1)).toEqual(['gold', 'silver', 'bronze'])
     expect(shown(r.medals[0])).toEqual(['platinum', 'gold', 'silver', 'bronze'])
-    expect(shown(r.platinum)).toEqual(['creator', 'platinum', 'gold', 'silver', 'bronze'])
+    expect(shown(r.platinum)).toEqual(['diamond', 'platinum', 'gold', 'silver', 'bronze'])
     expect(goalsFor(NIGHTS[0], { time: 60, splits: [] })[0][0]).toBe('platinum')
   })
   it('have a platinum one between gold and that, which counts as gold everywhere', () => {
@@ -80,26 +80,26 @@ describe('the original car', () => {
 describe('paint', () => {
   it('comes in the same special colours for every car, and only those have to be won', () => {
     // The choice is saved as a number, so these may not move.
-    for (const v of VEHICLES) expect(v.paints.map((p) => p.prize)).toEqual([undefined, undefined, undefined, undefined, 'gold', 'clean', 'extreme', 'platinum', 'creator'])
+    for (const v of VEHICLES) expect(v.paints.map((p) => p.prize)).toEqual([undefined, undefined, undefined, undefined, 'gold', 'clean', 'extreme', 'platinum', 'diamond'])
   })
   it('stands in the menu from easy to hard, and only shows the next one', () => {
     const shown = (l: Logbook, v = drover) => knownPaints(l, v).map((p) => p.prize).filter(Boolean)
     const all = (time: (r: RouteConfig) => number) => log({ drover: times(ROUTES, time) })
     expect(shown(log())).toEqual(['clean', 'extreme', 'gold'])
     expect(shown(all((r) => r.medals[0]))).toEqual(['clean', 'extreme', 'gold', 'platinum'])
-    expect(shown(all((r) => r.platinum))).toEqual(['clean', 'extreme', 'gold', 'platinum', 'creator'])
+    expect(shown(all((r) => r.platinum))).toEqual(['clean', 'extreme', 'gold', 'platinum', 'diamond'])
     // Another car may look at it as well, but has to win it.
-    expect(shown(all((r) => r.creator!), warden)).toHaveLength(5)
+    expect(shown(all((r) => r.diamond!), warden)).toHaveLength(5)
     expect(knownPaints(log(), drover).slice(0, 4)).toEqual(drover.paints.slice(0, 4))
   })
   it('platinum and diamond: for that medal on every route with that car', () => {
     const best = (bad: (r: RouteConfig) => number, good: (r: RouteConfig) => number) => log({ drover: { ...times(ROUTES, good), ...times(ROUTES.slice(0, 1), bad) } })
-    const owns = (l: Logbook) => (['gold', 'platinum', 'creator'] as const).map((p) => ownsPaint(l, drover, paint(drover, p)))
-    expect(owns(best((r) => r.medals[0], (r) => r.creator!))).toEqual([true, false, false])
-    expect(owns(best((r) => r.platinum, (r) => r.creator!))).toEqual([true, true, false])
-    expect(owns(best((r) => r.creator!, (r) => r.creator!))).toEqual([true, true, true])
-    expect(ownsPaint(best((r) => r.creator!, (r) => r.creator!), warden, paint(warden, 'creator'))).toBe(false)
-    expect([log(), best((r) => r.medals[0], (r) => r.creator!), best((r) => r.platinum, (r) => r.creator!)].map((l) => [collecting(l, drover), medalsWith(collecting(l, drover), l, drover)])).toEqual([['gold', 0], ['platinum', 11], ['creator', 11]])
+    const owns = (l: Logbook) => (['gold', 'platinum', 'diamond'] as const).map((p) => ownsPaint(l, drover, paint(drover, p)))
+    expect(owns(best((r) => r.medals[0], (r) => r.diamond!))).toEqual([true, false, false])
+    expect(owns(best((r) => r.platinum, (r) => r.diamond!))).toEqual([true, true, false])
+    expect(owns(best((r) => r.diamond!, (r) => r.diamond!))).toEqual([true, true, true])
+    expect(ownsPaint(best((r) => r.diamond!, (r) => r.diamond!), warden, paint(warden, 'diamond'))).toBe(false)
+    expect([log(), best((r) => r.medals[0], (r) => r.diamond!), best((r) => r.platinum, (r) => r.diamond!)].map((l) => [collecting(l, drover), medalsWith(collecting(l, drover), l, drover)])).toEqual([['gold', 0], ['platinum', 11], ['diamond', 11]])
   })
   it('gold: for gold on every route with that car', () => {
     for (const v of VEHICLES) {
@@ -144,7 +144,7 @@ describe('how far you are', () => {
     expect(far(l, meridian)).toEqual([[0, 1], [0, 3], [0, 12], [0, 12], [0, 12]])
   })
   it('lists every colour you can win, from easy to hard, also the ones the menu keeps for later', () => {
-    for (const v of VEHICLES) expect(prizePaints(v).map((p) => p.prize)).toEqual(['clean', 'extreme', 'gold', 'platinum', 'creator'])
+    for (const v of VEHICLES) expect(prizePaints(v).map((p) => p.prize)).toEqual(['clean', 'extreme', 'gold', 'platinum', 'diamond'])
   })
 })
 

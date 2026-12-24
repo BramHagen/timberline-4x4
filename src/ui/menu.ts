@@ -115,7 +115,7 @@ export class Menu {
     const best = this.save.best[this.vehicle.id]?.[route.id]
     // There are more medals than three, but you only get to know the next one.
     const medal = best && medalFor(route, best.time)
-    const secret = medal === 'gold' ? ` Platinum: ${clockText(route.platinum, 0)}.` : medal === 'platinum' && route.creator ? ` The creator's time: ${clockText(route.creator)}.` : ''
+    const secret = medal === 'gold' ? ` Platinum: ${clockText(route.platinum, 0)}.` : medal === 'platinum' && route.diamond ? ` Diamond: ${clockText(route.diamond)}.` : ''
     this.about.textContent = route.blurb + secret
   }
 
@@ -216,7 +216,7 @@ export class Menu {
       extreme: `Finish all ${EXTREME.length} Extreme routes, now ${extremesWith(log, v)}`,
       gold: `Win all ${ROUTES.length} gold medals, now ${medalsWith('gold', log, v)}`,
       platinum: `Win all ${ROUTES.length} platinum medals, now ${medalsWith('platinum', log, v)}`,
-      creator: `Win all ${ROUTES.length} creator medals, now ${medalsWith('creator', log, v)}`,
+      diamond: `Win all ${ROUTES.length} diamond medals, now ${medalsWith('diamond', log, v)}`,
     }
     const describe = () =>
       kind.replaceChildren(

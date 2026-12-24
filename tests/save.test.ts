@@ -17,8 +17,8 @@ describe('the list of routes', () => {
     expect(new Set(EVERY_ROUTE.flatMap((r) => [r.id, r.name])).size).toBe(32)
     NIGHTS.forEach((night, i) => {
       // The same times as well: who gets here knows the trail.
-      const { id, name, blurb, sky, creator, dayOf, ...same } = night
-      expect(creator).toBeUndefined()
+      const { id, name, blurb, sky, diamond, dayOf, ...same } = night
+      expect(diamond).toBeUndefined()
       expect(dry[i]).toMatchObject(same)
       expect(groupOf(night)).toBe('night')
       expect(sky.night).toBe(1)

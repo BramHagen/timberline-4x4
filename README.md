@@ -40,9 +40,9 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
   | Camouflage paint | Finish every Extreme route with that vehicle |
   | Gold paint | Gold on all twelve routes with that vehicle |
   | Platinum paint | Platinum on all twelve routes with that vehicle. You see it once you have the gold one |
-  | Diamond paint | A creator medal on all twelve routes with that vehicle. You see it once you have the platinum one |
+  | Diamond paint | Diamond on all twelve routes with that vehicle. You see it once you have the platinum one |
   | A platinum medal | A time under gold. You see it once you have gold |
-  | A creator medal | Be as fast as who made this game. You see it once you have platinum |
+  | A diamond medal | A time under platinum. You see it once you have platinum |
   | A hidden vehicle | A medal on every Extreme route, in any vehicles |
 
 ## Controls

@@ -4,7 +4,7 @@ export interface Paint {
   /** Lacquer by default. */
   finish?: 'metal' | 'matt' | 'camo' | 'platinum' | 'diamond'
   /** What you win it for, with this car: a Hard route without a scratch, finishing the Extreme routes, or this medal or better on every route. */
-  prize?: 'clean' | 'extreme' | 'gold' | 'platinum' | 'creator'
+  prize?: 'clean' | 'extreme' | 'gold' | 'platinum' | 'diamond'
 }
 
 export interface VehicleSpec {
@@ -61,7 +61,7 @@ const PRIZES: Paint[] = [
   { name: 'Matt black', color: '#1b1c1d', finish: 'matt', prize: 'clean' },
   { name: 'Camouflage', color: '#6b6a45', finish: 'camo', prize: 'extreme' },
   { name: 'Platinum', color: '#a8c8f0', finish: 'platinum', prize: 'platinum' },
-  { name: 'Diamond', color: '#eef6ff', finish: 'diamond', prize: 'creator' },
+  { name: 'Diamond', color: '#eef6ff', finish: 'diamond', prize: 'diamond' },
 ]
 
 export const VEHICLES: VehicleSpec[] = [

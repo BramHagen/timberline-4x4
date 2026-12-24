@@ -68,8 +68,8 @@ export interface RouteConfig {
   medals: [number, number, number]
   /** An even faster time, for who has gold already. */
   platinum: number
-  /** The time of who made this game, with the Drover. For who has platinum already. Not driven at night yet. */
-  creator?: number
+  /** Faster still, for who has platinum already: what who made this game drove with the Drover. Not driven at night yet. */
+  diamond?: number
   /** Set on a route by night: the same trail as this one by day. */
   dayOf?: string
 }
@@ -115,7 +115,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [142, 185, 270],
     platinum: 128,
-    creator: 108.9,
+    diamond: 108.9,
   },
   {
     id: 'ridge-run',
@@ -157,7 +157,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [178, 235, 330],
     platinum: 160,
-    creator: 150.2,
+    diamond: 150.2,
   },
   {
     id: 'last-light',
@@ -199,7 +199,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [190, 255, 360],
     platinum: 186,
-    creator: 182.1,
+    diamond: 182.1,
   },
   {
     id: 'deep-woods',
@@ -242,7 +242,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [335, 460, 670],
     platinum: 275,
-    creator: 255.1,
+    diamond: 255.1,
   },
   {
     id: 'drizzle-loop',
@@ -285,7 +285,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [167, 218, 315],
     platinum: 150,
-    creator: 124.2,
+    diamond: 124.2,
   },
   {
     id: 'muddy-hollow',
@@ -329,7 +329,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [191, 252, 355],
     platinum: 172,
-    creator: 143.5,
+    diamond: 143.5,
   },
   {
     id: 'night-rain',
@@ -373,7 +373,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [216, 288, 405],
     platinum: 194,
-    creator: 186.3,
+    diamond: 186.3,
   },
   {
     id: 'high-water',
@@ -418,7 +418,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [320, 440, 640],
     platinum: 262,
-    creator: 220.1,
+    diamond: 220.1,
   },
   {
     id: 'first-snow',
@@ -461,7 +461,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [170, 221, 322],
     platinum: 164,
-    creator: 158.5,
+    diamond: 158.5,
   },
   {
     id: 'white-ridge',
@@ -503,7 +503,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [218, 288, 404],
     platinum: 196,
-    creator: 161.5,
+    diamond: 161.5,
   },
   {
     id: 'blizzard',
@@ -547,7 +547,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [236, 315, 445],
     platinum: 212,
-    creator: 172.5,
+    diamond: 172.5,
   },
   {
     id: 'whiteout',
@@ -592,7 +592,7 @@ export const ROUTES: RouteConfig[] = [
     },
     medals: [375, 515, 750],
     platinum: 308,
-    creator: 225.1,
+    diamond: 225.1,
   },
 ]
 
@@ -615,7 +615,7 @@ const MOON: SkyConfig = {
 const byNight = (day: string, id: string, name: string, blurb: string, sky: Partial<SkyConfig> = {}): RouteConfig => {
   const r = ROUTES.find((o) => o.id === day)!
   // The same times as by day: who has won these knows the trail by heart.
-  return { ...r, id, name, blurb, dayOf: day, sky: { ...MOON, ...sky }, creator: undefined }
+  return { ...r, id, name, blurb, dayOf: day, sky: { ...MOON, ...sky }, diamond: undefined }
 }
 
 /** The dry routes in the dark. You win them, and they are extra: the medals of the twelve routes above count for the paint. */

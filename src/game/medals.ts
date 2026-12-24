@@ -1,8 +1,8 @@
 import { EVERY_ROUTE, ROUTES, type RouteConfig } from '../world/routes'
 import { VEHICLES, type Paint, type VehicleSpec } from './vehicles'
 
-export type Medal = 'creator' | 'platinum' | 'gold' | 'silver' | 'bronze'
-export const MEDALS: Record<Medal, string> = { creator: 'Creator', platinum: 'Platinum', gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
+export type Medal = 'diamond' | 'platinum' | 'gold' | 'silver' | 'bronze'
+export const MEDALS: Record<Medal, string> = { diamond: 'Diamond', platinum: 'Platinum', gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
 
 export interface Best {
   time: number
@@ -18,18 +18,18 @@ export interface Logbook {
   clean: string[]
 }
 
-/** The creator wrote down what the clock showed, in tenths. So the same time on the clock is good enough. */
+/** The diamond times are what a clock showed, in tenths. So the same time on the clock is good enough. */
 const asFast = (time: number, shown: number | undefined) => shown !== undefined && Math.floor(time * 10 + 1e-6) <= Math.round(shown * 10)
 
 export const medalFor = (cfg: RouteConfig, time: number): Medal | null =>
-  asFast(time, cfg.creator) ? 'creator' : time <= cfg.platinum ? 'platinum' : time <= cfg.medals[0] ? 'gold' : time <= cfg.medals[1] ? 'silver' : time <= cfg.medals[2] ? 'bronze' : null
+  asFast(time, cfg.diamond) ? 'diamond' : time <= cfg.platinum ? 'platinum' : time <= cfg.medals[0] ? 'gold' : time <= cfg.medals[1] ? 'silver' : time <= cfg.medals[2] ? 'bronze' : null
 
-/** The times to beat, the fastest first. Platinum only shows up when you have gold, and the time of the creator when you have platinum. */
+/** The times to beat, the fastest first. Platinum only shows up when you have gold, and diamond when you have platinum. */
 export const goalsFor = (cfg: RouteConfig, best: Best | null | undefined): [Medal, number][] => {
   const [gold, silver, bronze] = cfg.medals
   const goals: [Medal, number][] = [['gold', gold], ['silver', silver], ['bronze', bronze]]
   if (best && best.time <= gold) goals.unshift(['platinum', cfg.platinum])
-  if (best && best.time <= cfg.platinum && cfg.creator) goals.unshift(['creator', cfg.creator])
+  if (best && best.time <= cfg.platinum && cfg.diamond) goals.unshift(['diamond', cfg.diamond])
   return goals
 }
 
@@ -51,8 +51,8 @@ const count = (list: RouteConfig[], test: (r: RouteConfig) => boolean) => list.f
 export const medalsWith = (medal: Medal, log: Logbook, v: VehicleSpec): number => count(ROUTES, (r) => has(medal, log, v, r))
 export const goldsWith = (log: Logbook, v: VehicleSpec): number => medalsWith('gold', log, v)
 /** The medal this car is collecting: gold, and when it has all of those the next one up. */
-export const collecting = (log: Logbook, v: VehicleSpec): 'gold' | 'platinum' | 'creator' =>
-  medalsWith('gold', log, v) < ROUTES.length ? 'gold' : medalsWith('platinum', log, v) < ROUTES.length ? 'platinum' : 'creator'
+export const collecting = (log: Logbook, v: VehicleSpec): 'gold' | 'platinum' | 'diamond' =>
+  medalsWith('gold', log, v) < ROUTES.length ? 'gold' : medalsWith('platinum', log, v) < ROUTES.length ? 'platinum' : 'diamond'
 /** All gold medals together, by day and by night. The same route counts again in another car. */
 export const goldsInAll = (log: Logbook): number => VEHICLES.reduce((n, v) => n + count(EVERY_ROUTE, (r) => hasGold(log, v, r)), 0)
 
@@ -85,7 +85,7 @@ export const paintProgress = (log: Logbook, v: VehicleSpec, p: Paint): Progress 
 }
 export const ownsPaint = (log: Logbook, v: VehicleSpec, p: Paint): boolean => reached(paintProgress(log, v, p))
 
-const EASY_TO_HARD: Paint['prize'][] = [undefined, 'clean', 'extreme', 'gold', 'platinum', 'creator']
+const EASY_TO_HARD: Paint['prize'][] = [undefined, 'clean', 'extreme', 'gold', 'platinum', 'diamond']
 const easyToHard = (a: Paint, b: Paint) => EASY_TO_HARD.indexOf(a.prize) - EASY_TO_HARD.indexOf(b.prize)
 /** Every colour you can win with this car, the hardest one last. */
 export const prizePaints = (v: VehicleSpec): Paint[] => v.paints.filter((p) => p.prize).sort(easyToHard)
@@ -93,7 +93,7 @@ export const prizePaints = (v: VehicleSpec): Paint[] => v.paints.filter((p) => p
 export const knownPaints = (log: Logbook, v: VehicleSpec): Paint[] =>
   v.paints
     .filter((p) => {
-      const first = p.prize === 'platinum' ? 'gold' : p.prize === 'creator' ? 'platinum' : null
+      const first = p.prize === 'platinum' ? 'gold' : p.prize === 'diamond' ? 'platinum' : null
       return !first || VEHICLES.some((other) => medalsWith(first, log, other) === ROUTES.length)
     })
     .sort(easyToHard)

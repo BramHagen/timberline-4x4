@@ -169,7 +169,7 @@ export class Hud {
     this.root.classList.toggle('touch', touch)
     setText(this.time, clockText(race.time))
     const goal = this.goals.find(([, t]) => race.time <= t)
-    setText(this.target, !goal ? (touch ? 'No medal' : 'No medal left') : `${touch && goal[0] === 'platinum' ? 'Plat.' : MEDALS[goal[0]]} ${touch ? '' : 'until '}${clockText(goal[1], goal[0] === 'creator' && !touch ? 1 : 0)}`)
+    setText(this.target, !goal ? (touch ? 'No medal' : 'No medal left') : `${touch && goal[0] === 'platinum' ? 'Plat.' : touch && goal[0] === 'diamond' ? 'Diam.' : MEDALS[goal[0]]} ${touch ? '' : 'until '}${clockText(goal[1], goal[0] === 'diamond' && !touch ? 1 : 0)}`)
 
     const p = car.body.translation()
     const c = world.controls[race.next]

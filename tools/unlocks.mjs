@@ -1,5 +1,5 @@
 // Checks the ghost car, the night routes, platinum, the hidden car and the special paint, the way a player meets them. Takes pictures.
-// usage: SIZE=390x664 node tools/unlocks.mjs <base url> <out prefix> <ghost | night | platinum | creator | original | matt | camo | list | list-all>
+// usage: SIZE=390x664 node tools/unlocks.mjs <base url> <out prefix> <ghost | night | platinum | diamond | original | matt | camo | list | list-all>
 import { chromium } from 'playwright-core'
 const [base, out, part] = process.argv.slice(2)
 const [width, height] = (process.env.SIZE ?? '390x664').split('x').map(Number)
@@ -10,11 +10,11 @@ const saves = {
   ghost: {},
   night: { best: { warden: runs({ 'ridge-run': 170, 'last-light': 180 }), drover: runs({ 'deep-woods': 300 }) } },
   platinum: { best: { warden: runs({ 'morning-loop': 141 }) } },
-  // Everything as good as the creator, except for one route.
-  creator: { vehicle: 'drover', paint: { drover: 4 }, best: { drover: runs({ 'morning-loop': 120, 'ridge-run': 150.27, 'last-light': 182.13, 'deep-woods': 255.19, 'drizzle-loop': 124.21, 'muddy-hollow': 143.55, 'night-rain': 186.38, 'high-water': 220.11, 'first-snow': 158.59, 'white-ridge': 161.5, blizzard: 172.54, whiteout: 225.16 }) } },
+  // Diamond everywhere, except for one route.
+  diamond: { vehicle: 'drover', paint: { drover: 4 }, best: { drover: runs({ 'morning-loop': 120, 'ridge-run': 150.27, 'last-light': 182.13, 'deep-woods': 255.19, 'drizzle-loop': 124.21, 'muddy-hollow': 143.55, 'night-rain': 186.38, 'high-water': 220.11, 'first-snow': 158.59, 'white-ridge': 161.5, blizzard: 172.54, whiteout: 225.16 }) } },
   original: { route: 'whiteout', vehicle: 'drover', best: { warden: runs({ 'deep-woods': 650 }), drover: runs({ 'high-water': 600 }) } },
   matt: { route: 'last-light' },
-  // Three gold medals, two dry ones among them, and a medal on one Extreme route. Two are good for platinum, and one of those for the creator medal.
+  // Three gold medals, two dry ones among them, and a medal on one Extreme route. Two are good for platinum, and one of those for diamond.
   list: { vehicle: 'drover', best: { warden: runs({ 'ridge-run': 170 }), drover: runs({ 'last-light': 180, 'drizzle-loop': 130, 'deep-woods': 650 }) }, clean: ['drover'] },
   'list-all': { vehicle: 'original', best: { original: runs(Object.fromEntries(Object.keys(CONTROLS).map((id) => [id, 100]))) }, clean: ['original'] },
   camo: { route: 'whiteout', best: { warden: runs({ 'deep-woods': 1650, 'high-water': 1600 }) } },
@@ -126,9 +126,9 @@ try {
       await shot(name.replace(' ', '-').toLowerCase())
       await page.evaluate(() => app.toMenu())
     }
-  } else if (part === 'creator') {
+  } else if (part === 'diamond') {
     const look = () => page.evaluate(() => ({ metal: stage.carView.uniforms.uSurf.value[0].y, locks: document.querySelectorAll('.paints svg').length, tally: document.querySelector('.tally').textContent, medals: [...document.querySelectorAll('.route .medal')].map((m) => m.className.split(' ')[1]).join() }))
-    say('who has platinum sees the time of the creator', (await page.textContent('.about')).includes("The creator's time: 1:48.9"), JSON.stringify(await look()))
+    say('who has platinum sees the time for diamond', (await page.textContent('.about')).includes('Diamond: 1:48.9'), JSON.stringify(await look()))
     say('the gold paint is still on the car', (await look()).metal === 1)
     const colours = () => page.evaluate(() => [...document.querySelectorAll('.paints label')].map((l) => l.title + (l.querySelector('svg') ? ' (locked)' : '')).slice(4).join(', '))
     say('gold, platinum and diamond stand on the right, in that order', (await colours()) === 'Matt black (locked), Camouflage, Gold, Platinum, Diamond (locked)', await colours())
@@ -140,16 +140,16 @@ try {
     say('the night routes are open', await page.locator('.trips .shut').count() === 0)
     await go()
     const line = await page.evaluate(() => { const s = document.querySelector('.clock span'), r = document.createRange(); r.selectNodeContents(s); return [s.textContent, Math.round(r.getBoundingClientRect().right), Math.round(document.querySelector('.dash').getBoundingClientRect().left)] })
-    say('the clock counts down to it, and it fits', line[0].startsWith('Creator') && (!touch || line[1] < line[2]), line.join())
+    say('the clock counts down to it, and it fits', line[0].startsWith(touch ? 'Diam.' : 'Diamond') && (!touch || line[1] < line[2]), line.join())
     await shot('drive')
     const text = await finish(0.9, 100)
     say('the table fits', await page.evaluate(() => { const d = document.querySelector('dialog'); return d.scrollWidth <= d.clientWidth }))
-    say('you win it', text.includes('Creator') && await page.locator('dialog .medal.creator').count() === 1, await page.textContent('dialog .total'))
+    say('you win it', text.includes('Diamond') && await page.locator('dialog .medal.diamond').count() === 1, await page.textContent('dialog .total'))
     say('and the diamond paint with it', text.includes('Diamond paint for the Drover'), await page.textContent('.prize'))
     await shot('result')
     await page.click('dialog .row .button:not(.main)')
     await page.waitForTimeout(400)
-    say('it is in the list and counts as gold', (await look()).medals === 'creator,creator,creator,creator' && (await look()).tally.startsWith('12/12'), JSON.stringify(await look()))
+    say('it is in the list and counts as gold', (await look()).medals === 'diamond,diamond,diamond,diamond' && (await look()).tally.startsWith('12/12'), JSON.stringify(await look()))
     say('the diamond paint is on the car', (await saved()).paint.drover === 8 && await page.evaluate(() => stage.carView.uniforms.uSurf.value[0].z) === 2)
     await shot('menu')
     await page.click('.paints .platinum input')

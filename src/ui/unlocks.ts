@@ -9,7 +9,7 @@ const FOR: Record<NonNullable<Paint['prize']>, string> = {
   extreme: `Finish all ${EXTREME.length} Extreme routes`,
   gold: `Win gold on all ${ROUTES.length} routes`,
   platinum: `Win platinum on all ${ROUTES.length} routes`,
-  creator: `Be as fast as the creator on all ${ROUTES.length} routes`,
+  diamond: `Win diamond on all ${ROUTES.length} routes`,
 }
 
 const row = (what: string, how: string, progress: Progress, paint?: Paint) => {
