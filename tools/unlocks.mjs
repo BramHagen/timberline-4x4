@@ -1,5 +1,5 @@
 // Checks the ghost car, the night routes, platinum, the hidden car and the special paint, the way a player meets them. Takes pictures.
-// usage: SIZE=390x664 node tools/unlocks.mjs <base url> <out prefix> <ghost | night | platinum | creator | original | matt | camo>
+// usage: SIZE=390x664 node tools/unlocks.mjs <base url> <out prefix> <ghost | night | platinum | creator | original | matt | camo | list | list-all>
 import { chromium } from 'playwright-core'
 const [base, out, part] = process.argv.slice(2)
 const [width, height] = (process.env.SIZE ?? '390x664').split('x').map(Number)
@@ -14,6 +14,9 @@ const saves = {
   creator: { vehicle: 'drover', paint: { drover: 4 }, best: { drover: runs({ 'morning-loop': 120, 'ridge-run': 150.27, 'last-light': 182.13, 'deep-woods': 255.19, 'drizzle-loop': 124.21, 'muddy-hollow': 143.55, 'night-rain': 186.38, 'high-water': 220.11, 'first-snow': 158.59, 'white-ridge': 161.5, blizzard: 172.54, whiteout: 225.16 }) } },
   original: { route: 'whiteout', vehicle: 'drover', best: { warden: runs({ 'deep-woods': 650 }), drover: runs({ 'high-water': 600 }) } },
   matt: { route: 'last-light' },
+  // Three gold medals, two dry ones among them, and a medal on one Extreme route. Two are good for platinum, and one of those for the creator medal.
+  list: { vehicle: 'drover', best: { warden: runs({ 'ridge-run': 170 }), drover: runs({ 'last-light': 180, 'drizzle-loop': 130, 'deep-woods': 650 }) }, clean: ['drover'] },
+  'list-all': { vehicle: 'original', best: { original: runs(Object.fromEntries(Object.keys(CONTROLS).map((id) => [id, 100]))) }, clean: ['original'] },
   camo: { route: 'whiteout', best: { warden: runs({ 'deep-woods': 1650, 'high-water': 1600 }) } },
 }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
@@ -49,7 +52,29 @@ try {
     await page.waitForFunction(() => !app.dialog && app.getReady === 0)
   }
 
-  if (part === 'ghost') {
+  if (part.startsWith('list')) {
+    const all = part === 'list-all'
+    await page.click('.chip[aria-label="Unlocks"]')
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('.unlocks li')].map((l) => `${l.querySelector('strong').textContent}: ${l.querySelector('b').textContent}`))
+    const paints = (...far) => ['Matt black', 'Camouflage', 'Gold', 'Platinum', 'Diamond'].map((p, i) => `${p} paint: ${far[i]}`)
+    const is = async (what, ...want) => { const got = await rows(); say(what, got.join() === want.join(), got.join(', ')) }
+    const yes = 'Unlocked'
+    if (all) await is('everything is unlocked, and the secret is out', `New car: the Kestrel: ${yes}`, `Night routes: ${yes}`, `Secret unlock: the Original: ${yes}`, ...paints(yes, yes, yes, yes, yes))
+    else {
+      const cars = ['New car: the Kestrel: 3 of 6', 'Night routes: 2 of 4', 'Secret unlock: 1 of 3']
+      await is('it starts with the car in the picture', ...cars, ...paints(yes, '1 of 3', '2 of 12', '2 of 12', '1 of 12'))
+      say('nothing gives the secret away', !(await page.evaluate(() => document.querySelector('dialog').innerHTML)).includes('Original'))
+      await page.selectOption('.whose select', 'warden')
+      await is('another car has its own paint', ...cars, ...paints('0 of 1', '0 of 3', '1 of 12', '0 of 12', '0 of 12'))
+    }
+    await shot('top')
+    say('nothing sticks out sideways', await page.evaluate(() => { const d = document.querySelector('dialog'); return d.scrollWidth <= d.clientWidth }))
+    await page.evaluate(() => document.querySelector('dialog').scrollTo(0, 9999))
+    await shot('end')
+    await page.click('dialog .button')
+    await page.waitForSelector('dialog', { state: 'detached', timeout: 3000 })
+    say('and back to the menu', await page.evaluate(() => app.dialog === null && app.mode === 'menu'), await page.textContent('.go'))
+  } else if (part === 'ghost') {
     await go()
     say('no ghost on your first drive', !(await ghost()).run)
     await finish(0.85)
@@ -89,7 +114,7 @@ try {
     const result = await finish(0.8, 135)
     say('gold on the last dry route opens them', result.includes('The night routes are open'), await page.textContent('dialog .note'))
     await shot('result')
-    await page.click('dialog .button:not(.main)')
+    await page.click('dialog .row .button:not(.main)')
     await page.waitForFunction(() => stage.world?.cfg.id === 'midnight-loop' && !document.getElementById('veil').classList.contains('on'))
     say('they are ready in the menu', !(await page.isDisabled('.go')) && (await saved()).route === 'midnight-loop')
     await shot('menu')
@@ -122,7 +147,7 @@ try {
     say('you win it', text.includes('Creator') && await page.locator('dialog .medal.creator').count() === 1, await page.textContent('dialog .total'))
     say('and the diamond paint with it', text.includes('Diamond paint for the Drover'), await page.textContent('.prize'))
     await shot('result')
-    await page.click('dialog .button:not(.main)')
+    await page.click('dialog .row .button:not(.main)')
     await page.waitForTimeout(400)
     say('it is in the list and counts as gold', (await look()).medals === 'creator,creator,creator,creator' && (await look()).tally.startsWith('12/12'), JSON.stringify(await look()))
     say('the diamond paint is on the car', (await saved()).paint.drover === 8 && await page.evaluate(() => stage.carView.uniforms.uSurf.value[0].z) === 2)
@@ -140,7 +165,7 @@ try {
     const text = await finish(0.8, 120)
     say('you win it', text.includes('Platinum') && await page.locator('dialog .medal.platinum').count() === 1, await page.textContent('dialog .total'))
     await shot('result')
-    await page.click('dialog .button:not(.main)')
+    await page.click('dialog .row .button:not(.main)')
     say('it still counts as gold', (await page.textContent('.tally')).startsWith('1/12') && await page.locator('.route .medal.platinum').count() === 1)
     await shot('menu')
   } else {
@@ -159,7 +184,7 @@ try {
     const text = await finish(part === 'matt' ? 0.8 : 0.7, 700)
     say('you win it', text.includes(wants), `${await page.textContent('dialog .note')} | ${await page.textContent('.prize')}`)
     await shot('result')
-    await page.click('dialog .button:not(.main)')
+    await page.click('dialog .row .button:not(.main)')
     if (part === 'original') await page.waitForFunction(() => stage.car.spec.id === 'original')
     say('it stands ready in the menu', !(await page.isDisabled('.go')), JSON.stringify({ ...(await saved()), best: undefined }))
     await shot('menu')

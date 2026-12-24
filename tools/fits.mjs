@@ -48,6 +48,9 @@ try {
       const title = document.createRange(); title.selectNodeContents(document.querySelector('.sheet h1'))
       const a = title.getBoundingClientRect(), b = document.querySelector('.tools').getBoundingClientRect()
       if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) out.push('title under the buttons')
+      const s = document.querySelector('.sheet').getBoundingClientRect()
+      if (innerWidth > innerHeight && b.left < s.right + 4) out.push(`buttons ${Math.round(s.right + 4 - b.left)} px over the routes`)
+      if (new Set([...document.querySelectorAll('.chip')].map((e) => Math.round(e.getBoundingClientRect().height))).size > 1) out.push('a button on top has two lines')
       // The car has to keep its own shape, whatever the shape of the window, and stay in the free space.
       const { camera, free } = window.stage.rig
       const e = camera.projectionMatrix.elements

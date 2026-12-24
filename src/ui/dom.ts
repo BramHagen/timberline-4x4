@@ -40,7 +40,9 @@ export const setText = (el: HTMLElement, text: string) => {
 const ICONS = {
   prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pause: 'M8 5v14M16 5v14',
   reset: 'M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6',
-  lock: 'M5.5 11h13v9h-13zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  lock: 'M5.5 11h13v9h-13zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11', check: 'M5 12.5l5 5 9-11',
+  gift: 'M5 12h14v8H5zM3.5 8h17v4h-17zM12 8v12M12 8C8 8 7 3.5 9.5 3.5S12 8 12 8s0-4.5 2.5-4.5S16 8 12 8',
+  gear: 'M12 5.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 0 0 0-12.4zM12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.4 5.4l1.3 1.3M17.3 17.3l1.3 1.3M5.4 18.6l1.3-1.3M17.3 6.7l1.3-1.3M12 11.9v.2',
 }
 export const icon = (name: keyof typeof ICONS): SVGElement => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

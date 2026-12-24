@@ -30,7 +30,7 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 - **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
 - **Top 100.** Every route has a leaderboard per vehicle, with one time per person and the colour they drove in. Joining takes a nickname and nothing else, and you can leave again whenever you like.
 - **Race a ghost.** Your best run with a vehicle, or the number one of the Top 100, drives along as a see-through car that you cannot hit. You choose under Settings or in the pause menu.
-- **Things to win:**
+- **Things to win.** The Unlocks button in the menu (a present on a phone) shows them all and how far you are:
 
   | What | How |
   | --- | --- |

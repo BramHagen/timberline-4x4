@@ -20,6 +20,7 @@ export interface MenuEvents {
   drive(): void
   settings(): void
   help(): void
+  unlocks(): void
   /** Only there if there is a leaderboard. */
   board?(): void
 }
@@ -51,7 +52,7 @@ export class Menu {
       'main.menu', { hidden: true },
       h('section.sheet', { 'aria-label': 'Routes' }, h('header', null, h('h1', null, 'Timberline 4x4'), this.scale), h('div.frame', null, h('div.map', { role: 'img', 'aria-label': 'Map of the chosen route' }, this.canvas)), this.about, h('div.trips', null, this.weather, this.routes)),
       this.garage,
-      h('nav.tools', null, on.board ? h('button.chip', { onclick: () => on.board!() }, 'Top 100') : null, h('button.chip', { onclick: () => on.help() }, h('span.long', null, 'How to drive'), h('span.short', null, 'Help')), h('button.chip', { onclick: () => on.settings() }, 'Settings')),
+      h('nav.tools', null, h('button.chip', { 'aria-label': 'Unlocks', title: 'Unlocks', onclick: () => on.unlocks() }, h('span.long', null, 'Unlocks'), h('span.short', null, icon('gift') as unknown as Node)), on.board ? h('button.chip', { onclick: () => on.board!() }, 'Top 100') : null, h('button.chip', { onclick: () => on.help() }, h('span.long', null, 'How to drive'), h('span.short', null, 'Help')), h('button.chip', { 'aria-label': 'Settings', title: 'Settings', onclick: () => on.settings() }, h('span.long', null, 'Settings'), h('span.short', null, icon('gear') as unknown as Node))),
     )
     this.showVehicle()
   }

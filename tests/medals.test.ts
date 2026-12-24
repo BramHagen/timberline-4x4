@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collecting, dryGolds, EXTREME, goalsFor, goldsInAll, goldsWith, knownCars, knownPaints, medalFor, medalsWith, ownsCar, ownsPaint, ownsRoute, wonBetween, type Bests, type Logbook } from '../src/game/medals'
+import { carProgress, collecting, dryGolds, EXTREME, goalsFor, goldsInAll, goldsWith, knownCars, knownPaints, medalFor, medalsWith, nightProgress, ownsCar, ownsPaint, ownsRoute, paintProgress, prizePaints, wonBetween, type Bests, type Logbook } from '../src/game/medals'
 import { VEHICLES, type Paint, type VehicleSpec } from '../src/game/vehicles'
 import { NIGHTS, ROUTES, type RouteConfig } from '../src/world/routes'
 
@@ -128,6 +128,23 @@ describe('the night routes', () => {
     const both = log({ warden: gold(dry.slice(0, 3)), drover: gold(dry.slice(3)) })
     expect(dryGolds(both)).toBe(4)
     expect(NIGHTS.every((r) => ownsRoute(both, r))).toBe(true)
+  })
+})
+
+describe('how far you are', () => {
+  const far = (l: Logbook, v = drover) => prizePaints(v).map((p) => paintProgress(l, v, p))
+  it('starts at nothing', () => {
+    expect([carProgress(log(), kestrel), nightProgress(log()), carProgress(log(), original)]).toEqual([[0, 6], [0, 4], [0, 3]])
+    expect(far(log())).toEqual([[0, 1], [0, 3], [0, 12], [0, 12], [0, 12]])
+  })
+  it('counts all cars together for a car or the night, and one car for its paint', () => {
+    const l = log({ warden: runs(2), drover: { ...runs(3), ...times(EXTREME.slice(0, 2), (r) => r.medals[2]) } }, ['drover'])
+    expect([carProgress(l, kestrel), nightProgress(l)]).toEqual([[5, 6], [3, 4]])
+    expect(far(l)).toEqual([[1, 1], [3, 3], [3, 12], [0, 12], [0, 12]])
+    expect(far(l, meridian)).toEqual([[0, 1], [0, 3], [0, 12], [0, 12], [0, 12]])
+  })
+  it('lists every colour you can win, from easy to hard, also the ones the menu keeps for later', () => {
+    for (const v of VEHICLES) expect(prizePaints(v).map((p) => p.prize)).toEqual(['clean', 'extreme', 'gold', 'platinum', 'creator'])
   })
 })
 

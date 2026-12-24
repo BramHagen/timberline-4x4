@@ -63,21 +63,32 @@ export const extremesWith = ({ best }: Logbook, v: VehicleSpec): number => count
 export const DRY = ROUTES.filter((r) => r.weather === 'dry')
 /** Dry routes with gold, in whatever car. */
 export const dryGolds = (log: Logbook): number => count(DRY, (r) => VEHICLES.some((v) => hasGold(log, v, r)))
-export const ownsRoute = (log: Logbook, r: RouteConfig): boolean => !r.dayOf || dryGolds(log) === DRY.length
 
-export const ownsCar = (log: Logbook, v: VehicleSpec): boolean =>
-  v.secret ? EXTREME.every((r) => VEHICLES.some((other) => medalOf(log, other, r) !== null)) : goldsInAll(log) >= (v.golds ?? 0)
+/** How far you are with something you can win. It is yours when you have as many as it takes. */
+export type Progress = [have: number, need: number]
+export const reached = ([have, need]: Progress): boolean => have >= need
+
+export const nightProgress = (log: Logbook): Progress => [dryGolds(log), DRY.length]
+export const ownsRoute = (log: Logbook, r: RouteConfig): boolean => !r.dayOf || reached(nightProgress(log))
+
+export const carProgress = (log: Logbook, v: VehicleSpec): Progress =>
+  v.secret ? [count(EXTREME, (r) => VEHICLES.some((other) => medalOf(log, other, r) !== null)), EXTREME.length] : [goldsInAll(log), v.golds ?? 0]
+export const ownsCar = (log: Logbook, v: VehicleSpec): boolean => reached(carProgress(log, v))
 /** The cars the menu shows. It keeps quiet about a secret one until you have it. */
 export const knownCars = (log: Logbook): VehicleSpec[] => VEHICLES.filter((v) => !v.secret || ownsCar(log, v))
 
-export const ownsPaint = (log: Logbook, v: VehicleSpec, p: Paint): boolean => {
-  if (!p.prize) return true
-  if (p.prize === 'clean') return log.clean.includes(v.id)
-  if (p.prize === 'extreme') return extremesWith(log, v) === EXTREME.length
-  return medalsWith(p.prize, log, v) === ROUTES.length
+export const paintProgress = (log: Logbook, v: VehicleSpec, p: Paint): Progress => {
+  if (!p.prize) return [0, 0]
+  if (p.prize === 'clean') return [log.clean.includes(v.id) ? 1 : 0, 1]
+  if (p.prize === 'extreme') return [extremesWith(log, v), EXTREME.length]
+  return [medalsWith(p.prize, log, v), ROUTES.length]
 }
+export const ownsPaint = (log: Logbook, v: VehicleSpec, p: Paint): boolean => reached(paintProgress(log, v, p))
 
 const EASY_TO_HARD: Paint['prize'][] = [undefined, 'clean', 'extreme', 'gold', 'platinum', 'creator']
+const easyToHard = (a: Paint, b: Paint) => EASY_TO_HARD.indexOf(a.prize) - EASY_TO_HARD.indexOf(b.prize)
+/** Every colour you can win with this car, the hardest one last. */
+export const prizePaints = (v: VehicleSpec): Paint[] => v.paints.filter((p) => p.prize).sort(easyToHard)
 /** The colours the menu shows, the hardest one last. Platinum shows up when some car has the gold paint, and diamond when some car has the platinum one. */
 export const knownPaints = (log: Logbook, v: VehicleSpec): Paint[] =>
   v.paints
@@ -85,13 +96,13 @@ export const knownPaints = (log: Logbook, v: VehicleSpec): Paint[] =>
       const first = p.prize === 'platinum' ? 'gold' : p.prize === 'creator' ? 'platinum' : null
       return !first || VEHICLES.some((other) => medalsWith(first, log, other) === ROUTES.length)
     })
-    .sort((a, b) => EASY_TO_HARD.indexOf(a.prize) - EASY_TO_HARD.indexOf(b.prize))
+    .sort(easyToHard)
 
 export type Prize = { is: 'car'; vehicle: VehicleSpec } | { is: 'paint'; vehicle: VehicleSpec; paint: Paint } | { is: 'night' }
 
 /** What you own after a run and did not own before it. */
 export const wonBetween = (before: Logbook, after: Logbook): Prize[] => [
   ...VEHICLES.filter((v) => ownsCar(after, v) && !ownsCar(before, v)).map((vehicle) => ({ is: 'car' as const, vehicle })),
-  ...(dryGolds(after) === DRY.length && dryGolds(before) < DRY.length ? [{ is: 'night' as const }] : []),
+  ...(reached(nightProgress(after)) && !reached(nightProgress(before)) ? [{ is: 'night' as const }] : []),
   ...VEHICLES.flatMap((vehicle) => vehicle.paints.filter((p) => ownsPaint(after, vehicle, p) && !ownsPaint(before, vehicle, p)).map((paint) => ({ is: 'paint' as const, vehicle, paint }))),
 ]

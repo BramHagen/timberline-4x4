@@ -58,7 +58,7 @@ try {
     if (part === 'car') say('the sixth gold medal brings the car', text.includes('New car: the Kestrel'), await page.textContent('dialog .note'))
     else say('the last gold medal brings the paint', text.includes('Gold paint for the '), await page.textContent('dialog .note'))
     await shot('result')
-    await page.click('dialog .button:not(.main)')
+    await page.click('dialog .row .button:not(.main)')
     if (part === 'car') await shown('kestrel')
     await page.waitForTimeout(400)
     const s = await saved()

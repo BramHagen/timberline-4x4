@@ -238,6 +238,14 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 .swatch { display: block; width: 24px; height: 24px; background: var(--c); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--line); }
 .online { background: #f1f2ec; padding: 10px 14px; margin-top: 12px; min-height: 52px; } .online .join, .online .me { margin-top: 0; }
 
+/* What you can win. A row has a picture, what it is and what for, and how far you are. */
+.unlocks { list-style: none; padding: 0; border-top: 2px solid var(--ink); }
+.unlocks li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; padding: 9px 10px 10px 8px; border-bottom: 1px solid var(--line); }
+.unlocks strong { display: block; font-size: 18px; line-height: 1.2; } .unlocks small { display: block; font-size: 15px; line-height: 1.25; color: var(--soft); }
+.unlocks b { font-weight: 700; } .unlocks svg { width: 26px; height: 26px; }
+.unlocks .bar { grid-column: 2 / -1; height: 7px; margin: 0; } .unlocks .won { background: var(--open); } .unlocks .won small { color: var(--ink); }
+.whose { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; margin: 22px 0 10px; font-size: 19px; font-weight: 750; } h2 + .whose { margin-top: 0; } .whose select { font-family: inherit; }
+
 /* ------------------------------------------------------- smaller screens */
 @media (max-width: 1180px) and (min-aspect-ratio: 1/1) {
   .menu { --map: min(40vw, calc(100dvh - 364px)); }
@@ -325,10 +333,13 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
   .garage .who p { display: none; } .garage > div { padding-block: 4px; }
   .menu { padding-top: 62px; }
 }
-/* Three buttons and the title share the top of an upright phone. */
-@media (max-aspect-ratio: 1/1) and (max-width: 600px) { .chip .long { display: none; } .chip .short { display: inline; } }
+/* Four buttons share the top of a phone with the title, or lying flat with the routes. */
+@media (max-aspect-ratio: 1/1) and (max-width: 640px), (max-height: 560px) and (max-width: 740px) and (min-aspect-ratio: 1/1) {
+  .chip .long { display: none; } .chip .short { display: inline; } .chip svg { width: 24px; height: 24px; }
+  .tools { gap: 6px; } .chip { padding-inline: 10px; }
+}
 @media (max-aspect-ratio: 1/1) and (max-width: 400px) {
-  .tools { gap: 6px; } .chip { padding-inline: 9px; } .sheet h1 { font-size: min(23px, 5.5vw); }
+  .tools { gap: 5px; right: 8px; } .chip { padding-inline: 9px; } .sheet h1 { font-size: min(23px, 5.5vw); }
   .top li { grid-template-columns: 32px 20px minmax(0, 1fr) auto auto; gap: 0 7px; padding-right: 4px; } .swatch { width: 20px; height: 20px; } .top li:nth-child(-n + 3) .place { width: 32px; height: 32px; line-height: 26px; margin: 0; }
   .which { gap: 8px; } select { padding: 8px 2px 8px 6px; }
 }
@@ -343,7 +354,7 @@ input[type='range'] { width: 100%; accent-color: var(--ink); height: 28px; margi
 @media (max-width: 400px) { .splits td, .splits th { padding: 4px 7px; } }
 @media (max-width: 359px) { .paints { gap: 6px; } .splits { font-size: 14px; } .splits td, .splits th { padding: 4px 5px; } .touch .clock span { font-size: 12px; letter-spacing: -0.02em; } }
 @media (max-width: 359px), (max-height: 300px) {
-  .chip { padding: 6px 8px; font-size: 14px; min-height: 40px; }
+  .chip { padding: 6px; font-size: 14px; min-height: 40px; } .tools { gap: 4px; }
   .route { column-gap: 6px; } .route strong { font-size: 16px; }
   .hud.touch { --map: 62px; }
   .rescue { font-size: 15px; padding: 0 10px 0 8px; gap: 6px; } .rescue span { font-size: 14px; } .rescue svg { width: 18px; height: 18px; }

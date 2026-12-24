@@ -15,6 +15,7 @@ import { CarView, loadCar } from './render/carView'
 import { Stage } from './render/stage'
 import { showHelp, showPause, showResult, showSettings, VIEW_NAMES, type SettingsEvents } from './ui/dialogs'
 import { showBoard } from './ui/board'
+import { showUnlocks } from './ui/unlocks'
 import { ownTouch } from './ui/dom'
 import { Hud } from './ui/hud'
 import { FONT, mapFor, Menu } from './ui/menu'
@@ -88,6 +89,7 @@ export class App {
       drive: () => void this.drive(),
       settings: () => this.show(showSettings(this.save, this.board !== null, this.settings, () => (this.dialog = null))),
       board: this.board ? () => this.show(showBoard(this.board!, this.save, { car: this.menu.vehicle, route: this.menu.route }, () => this.send(), () => (this.dialog = null))) : undefined,
+      unlocks: () => this.show(showUnlocks(this.save, this.menu.vehicle, () => (this.dialog = null))),
       help: () => this.show(showHelp(this.input.usesTouch, () => (this.dialog = null))),
     })
     document.getElementById('ui')!.append(this.menu.root, this.hud.root)
