@@ -250,15 +250,33 @@ export class App {
     if (carView) carView.ghost.run = save.ghost === 'off' ? null : save.ghost === 'first' && rival ? rival.ghost : ghost
   }
 
-  /** Asks the leaderboard for its number one. That may take a moment, and until then you race against yourself. */
+  /** Asks the leaderboard for its number one, as a ghost or to compare with. That may take a moment, and until then you race against yourself. */
   private async challenge() {
     const { race, board, save } = this
-    if (!race || !board || save.ghost !== 'first' || this.rival) return
+    if (!race || !board || (save.ghost !== 'first' && save.compare !== 'first') || this.rival) return
     const rival = await board.champion(race.car.spec.id, race.world.cfg.id)
-    // Meanwhile you can have stopped, or changed your mind. And the number one can be you.
-    if (!rival || this.race !== race || race.phase === 'finished' || save.ghost !== 'first' || rival.id === board.id) return
+    // Meanwhile you can have stopped. And the number one can be you.
+    if (!rival || this.race !== race || race.phase === 'finished' || rival.id === board.id) return
     this.haunt(this.ghost, rival)
-    this.hud.meet(rival.name, rival.ghost.time)
+    this.compare()
+    if (save.ghost === 'first') this.hud.meet(rival.name, rival.ghost.time)
+  }
+
+  /** Whose times yours are compared with at the controls. */
+  private compare() {
+    const { race, rival } = this
+    const splits = this.save.compare === 'first' && race && rival ? rival.ghost.splits(race.world) : null
+    this.hud.compare(splits && { name: rival!.name, splits })
+  }
+
+  /** Puts the times of the leaderboard under the clock. Without an answer those from before stay, or the medals. */
+  private async chase() {
+    const { race, board, hud } = this
+    if (!race || !board) return
+    const { car: { spec }, world: { cfg } } = race
+    hud.chase(board.known(spec.id, cfg.id), board.id)
+    const rows = await board.top(spec.id, cfg.id).catch(() => null)
+    if (rows && this.race === race) hud.chase(rows, board.id)
   }
 
   /** Sends what the leaderboard does not have yet, if you joined. */
@@ -332,9 +350,10 @@ export class App {
     })
     this.recorder = new Recorder(this.race)
     this.haunt(loadGhost(stage.car!.spec.id, cfg.id))
-    void this.challenge()
     props!.setNext(0, this.race.total)
     hud.start(map, save.best[stage.car!.spec.id]?.[cfg.id] ?? null, cfg.sky.night > 0, !save.taught && !this.input.usesTouch)
+    void this.challenge()
+    void this.chase()
     save.taught = true
     this.keep()
     this.input.enabled = true
@@ -451,6 +470,13 @@ export class App {
       this.keep()
       this.sound.click()
       this.haunt(this.ghost, this.rival)
+      void this.challenge()
+    },
+    compare: (who) => {
+      this.save.compare = who
+      this.keep()
+      this.sound.click()
+      this.compare()
       void this.challenge()
     },
   }

@@ -27,8 +27,8 @@ It is the big brother of [driving-car](https://github.com/BramHagen/driving-car)
 - **Four vehicles.** The Warden is an all-rounder, the Meridian is fast but fragile, and the Drover is heavy and tough. The Kestrel, a light rally buggy, has to be won. The bars on their cards are checked against the driving physics by a test.
 - **Controls in order.** Drive between the flags. The purple arrow and the map show where the next one is.
 - **Damage adds up.** A nudge costs nothing and a tree at speed costs a lot. At 100% the car is a wreck: you start again from the last control while the clock keeps running.
-- **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are. Times are kept in your own browser.
-- **Top 100.** Every route has a leaderboard per vehicle, with one time per person and the colour they drove in. Joining takes a nickname and nothing else, and you can leave again whenever you like.
+- **Medals and best times, per vehicle.** After your first finish, every control tells you how far ahead or behind you are, compared with your own best run or with the number one of the Top 100. You choose under Settings. Times are kept in your own browser.
+- **Top 100.** Every route has a leaderboard per vehicle, with one time per person and the colour they drove in. Joining takes a nickname and nothing else, and you can leave again whenever you like. While you drive, the clock shows the time of the number one, then of number two, and so on. After the last one it shows the next medal.
 - **Race a ghost.** Your best run with a vehicle, or the number one of the Top 100, drives along as a see-through car that you cannot hit. You choose under Settings or in the pause menu.
 - **Things to win.** The Unlocks button in the menu (a present on a phone) shows them all and how far you are:
 

@@ -1,4 +1,5 @@
-import type { Race } from './race'
+import type { World } from '../world/worldgen'
+import { fromGate, type Race } from './race'
 
 /** Places written down per second. */
 export const RATE = 10
@@ -12,6 +13,10 @@ export const LONGEST = 1200 * RATE
 /** Browsers keep about five million characters per site. The medals have to fit as well, so the ghosts stop long before that. */
 const ROOM = 3_600_000
 const PREFIX = 'timberline-4x4-ghost'
+/** Nobody drives this many metres from one place to the next. Then the car was put somewhere else. */
+const JUMP = 6
+/** Steps of the race from one place to the next. */
+const STEPS = 12
 
 export interface Pose {
   x: number
@@ -49,7 +54,7 @@ export class Ghost {
     if (i === t) return a
     const b = this.at(i + 1)
     // Someone who was put back on the trail did not drive there.
-    if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > 6) return a
+    if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > JUMP) return a
     const k = t - i
     const mix = (from: number, to: number) => from + (to - from) * k
     // A rotation can be written in two ways. Take the one that is nearby.
@@ -57,6 +62,41 @@ export class Ghost {
     const q = a.q.map((v, j) => mix(v, b.q[j] * same)) as Pose['q']
     const l = Math.hypot(...q) || 1
     return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), q: q.map((v) => v / l) as Pose['q'], steer: mix(a.steer, b.steer) }
+  }
+
+  /**
+   * When it passed every control, the finish included. The times are not in the recording, so this drives along with it
+   * by the rules of the race, with a little room for the rounding. Nothing if it does not pass them all.
+   */
+  splits({ start, controls, cfg }: World): number[] | null {
+    const gates = [start, ...controls]
+    const near = (p: Pose, gate: number) => Math.hypot(p.x - gates[gate].x, p.z - gates[gate].z) < 4
+    const times: number[] = []
+    let before = NaN
+    for (let i = 1; i < this.length && times.length < controls.length; i++) {
+      const a = this.at(i - 1)
+      const b = this.at(i)
+      if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > JUMP) {
+        // A wreck can slide past a control. That does not count, and it starts again at the one before.
+        if (times.length && near(b, times.length - 1) && !near(b, times.length)) times.pop()
+        before = NaN
+        continue
+      }
+      const gate = controls[times.length]
+      for (let k = 1; k <= STEPS; k++) {
+        const x = a.x + ((b.x - a.x) * k) / STEPS
+        const z = a.z + ((b.z - a.z) * k) / STEPS
+        const { past, left } = fromGate(gate, x, z)
+        const through = cfg.wild ? Math.hypot(x - gate.x, z - gate.z) < gate.width / 2 + 0.3 : before * past <= 0 && Math.abs(past) <= 3 && Math.abs(left) <= gate.width / 2 + 0.6
+        before = past
+        if (!through) continue
+        times.push((i - 1 + k / STEPS) / RATE)
+        before = NaN
+        break
+      }
+    }
+    const last = controls.length - 1
+    return times.length < last ? null : [...times.slice(0, last), this.time]
   }
 
   toText(): string {

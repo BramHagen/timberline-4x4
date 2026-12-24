@@ -63,7 +63,7 @@ try {
 
   await page.context().close()
   await someone()
-  await page.click('.tools .chip')
+  await page.click('.tools .chip >> text=Top 100')
   await page.waitForSelector('dialog.board .top li:nth-child(20)')
   await fits('the Top 100')
   await shot('board')
@@ -126,7 +126,7 @@ try {
   await page.waitForFunction(() => { const p = JSON.parse(localStorage.getItem('timberline-4x4-player')); return p.sent['drover:morning-loop'] === app.save.best.drover['morning-loop'].time }, null, { timeout: 15000 })
   say('the next visit sends it after all', true)
 
-  await page.click('.tools .chip')
+  await page.click('.tools .chip >> text=Top 100')
   await page.click('dialog.board .me .link')
   await page.click('text=Take me off the leaderboard')
   await page.click('text=Sure?')

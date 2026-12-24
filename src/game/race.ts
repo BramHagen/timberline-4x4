@@ -40,7 +40,7 @@ export interface RaceEvents {
 }
 
 /** Position of a point as seen from a gate: how far past it, and how far to the left. */
-const fromGate = (c: Control, x: number, z: number) => {
+export const fromGate = (c: Control, x: number, z: number) => {
   const s = Math.sin(c.heading)
   const k = Math.cos(c.heading)
   return { past: (x - c.x) * s + (z - c.z) * k, left: (x - c.x) * k - (z - c.z) * s }

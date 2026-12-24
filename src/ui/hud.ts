@@ -1,6 +1,8 @@
 import { clamp } from '../core/math'
 import { clockText, gapText, type Race } from '../game/race'
-import { goalsFor, MEDALS, type Best } from '../game/medals'
+import type { Row } from '../game/board'
+import { goalsFor, type Best } from '../game/medals'
+import { targetText } from '../game/target'
 import type { Input } from '../input/input'
 import { h, icon, ownTouch, setText } from './dom'
 import { MAP, trailPath, type RouteMap } from './map'
@@ -39,6 +41,11 @@ export class Hud {
   private best: Best | null = null
   /** Times to beat, the fastest first. */
   private goals: ReturnType<typeof goalsFor> = []
+  /** Everyone on the leaderboard with this car on this route, and which of them is you. */
+  private rows: Row[] = []
+  private me: string | undefined
+  /** Somebody else to compare your times with, instead of your own best run. */
+  private other: { name: string; splits: number[] } | null = null
   private quietAt = 0
   private hinting = false
   private skip = 0
@@ -102,6 +109,8 @@ export class Hud {
     this.map = map
     this.best = best
     this.goals = goalsFor(map.world.cfg, best)
+    this.rows = []
+    this.other = null
     this.root.classList.toggle('dusk', dusk)
     this.lesson.hidden = !teach
     this.wild = map.world.cfg.wild === true
@@ -132,6 +141,17 @@ export class Hud {
     this.greeting = [`Racing ${name}`, `who drove ${clockText(time)}`]
   }
 
+  /** The times to beat, under the clock. Without them the medals stand there. */
+  chase(rows: Row[], me: string | undefined) {
+    this.rows = rows
+    this.me = me
+  }
+
+  /** Whose times yours are compared with at the controls. Nobody means your own best run. */
+  compare(other: { name: string; splits: number[] } | null) {
+    this.other = other
+  }
+
   endLesson() {
     this.lesson.hidden = true
   }
@@ -150,11 +170,13 @@ export class Hud {
     this.hinting = false
   }
 
-  /** A control was reached: shows the time, and how that compares with your best run. */
+  /** A control was reached: shows the time, and how that compares with your best run or that of somebody else. */
   control(index: number, time: number) {
-    const gap = this.best ? time - this.best.splits[index] : null
+    const { other, best, input: { usesTouch } } = this
+    const splits = (other ?? best)?.splits
+    const gap = splits ? time - splits[index] : null
     if (gap === null) this.say(`Control ${index + 1}`, clockText(time), 1.8)
-    else this.say(gapText(gap), this.input.usesTouch ? `Control ${index + 1}` : `Control ${index + 1}, compared with your best`, 2, gap <= 0 ? 'quick' : 'slow')
+    else this.say(gapText(gap), `Control ${index + 1}${usesTouch ? (other ? ` vs ${other.name}` : '') : `, compared with ${other?.name ?? 'your best'}`}`, 2, gap <= 0 ? 'quick' : 'slow')
   }
 
   hit() {
@@ -168,8 +190,7 @@ export class Hud {
     const touch = this.input.usesTouch
     this.root.classList.toggle('touch', touch)
     setText(this.time, clockText(race.time))
-    const goal = this.goals.find(([, t]) => race.time <= t)
-    setText(this.target, !goal ? (touch ? 'No medal' : 'No medal left') : `${touch && goal[0] === 'platinum' ? 'Plat.' : touch && goal[0] === 'diamond' ? 'Diam.' : MEDALS[goal[0]]} ${touch ? '' : 'until '}${clockText(goal[1], goal[0] === 'diamond' && !touch ? 1 : 0)}`)
+    setText(this.target, targetText(race.time, this.rows, this.me, this.goals, touch))
 
     const p = car.body.translation()
     const c = world.controls[race.next]

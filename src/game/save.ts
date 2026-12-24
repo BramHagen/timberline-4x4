@@ -5,6 +5,7 @@ import { ownsCar, ownsPaint, ownsRoute, type Best, type Logbook } from './medals
 import { VEHICLES } from './vehicles'
 
 export type GhostChoice = 'off' | 'mine' | 'first'
+export type CompareChoice = 'mine' | 'first'
 
 export interface Save extends Logbook {
   route: string
@@ -17,6 +18,8 @@ export interface Save extends Logbook {
   view: View
   /** Who drives along: nobody, your own best run, or the number one of the leaderboard. */
   ghost: GhostChoice
+  /** Whose times yours are compared with at every control. */
+  compare: CompareChoice
   /** Whether the keys were explained already. */
   taught: boolean
 }
@@ -24,7 +27,7 @@ export interface Save extends Logbook {
 const KEY = 'timberline-4x4'
 
 const fresh = (small: boolean): Save => ({
-  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, clean: [], quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', ghost: 'mine', taught: false,
+  route: ROUTES[0].id, vehicle: VEHICLES[0].id, paint: {}, best: {}, clean: [], quality: small ? 'low' : 'medium', volume: 0.7, view: 'chase', ghost: 'mine', compare: 'mine', taught: false,
 })
 
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -44,6 +47,7 @@ export const parseSave = (text: string | null, small = false): Save => {
   if (number(raw.volume)) s.volume = Math.min(1, Math.max(0, raw.volume))
   // It used to be only on or off.
   s.ghost = raw.ghost === false || raw.ghost === 'off' ? 'off' : raw.ghost === 'first' ? 'first' : 'mine'
+  if (raw.compare === 'first') s.compare = 'first'
   s.taught = raw.taught === true
   const all = (raw.best ?? {}) as Record<string, unknown>
   for (const r of EVERY_ROUTE) {

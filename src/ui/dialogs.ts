@@ -1,6 +1,6 @@
 import { goalsFor, goldsInAll, goldsWith, MEDALS, ownsCar, type Best, type Logbook, type Prize } from '../game/medals'
 import { clockText, gapText, unharmed, type Result } from '../game/race'
-import type { GhostChoice, Save } from '../game/save'
+import type { CompareChoice, GhostChoice, Save } from '../game/save'
 import { VEHICLES, type VehicleSpec } from '../game/vehicles'
 import { VIEWS } from '../render/cameraRig'
 import type { QualityName } from '../render/quality'
@@ -21,6 +21,7 @@ export interface SettingsEvents {
   volume(v: number): void
   view(v: Save['view']): void
   ghost(who: GhostChoice): void
+  compare(who: CompareChoice): void
 }
 
 export const VIEW_NAMES: Record<(typeof VIEWS)[number], string> = { chase: 'Close', far: 'Far', hood: 'Bonnet' }
@@ -36,6 +37,7 @@ const settingsForm = (save: Save, on: SettingsEvents, online: boolean) => [
     'Ghost car', 'ghost', [['off', 'Off'], ['mine', 'My best'], ...(online ? [['first', 'Number one'] as [GhostChoice, string]] : [])], !online && save.ghost === 'first' ? 'mine' : save.ghost, on.ghost,
     `${online ? 'Your best run with this car, or the one that leads the Top 100,' : 'Your best run with this car'} drives along, see-through. You cannot hit it.`,
   ),
+  online ? pick<CompareChoice>('Compare your time at every control with', 'compare', [['mine', 'My best'], ['first', 'Number one']], save.compare, on.compare, 'You see how many seconds you are ahead or behind. Number one is the one that leads the Top 100 with this car.') : null,
 ]
 
 export const showSettings = (save: Save, online: boolean, on: SettingsEvents, closed: () => void) => {

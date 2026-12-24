@@ -28,6 +28,9 @@ describe('the list of routes', () => {
 })
 
 describe('saved data', () => {
+  it('compares with your own best, unless you chose the number one', () => {
+    expect([undefined, 'mine', 'first', 'nobody', 3].map((compare) => parseSave(JSON.stringify({ compare })).compare)).toEqual(['mine', 'mine', 'first', 'mine', 'mine'])
+  })
   it('starts with sensible choices', () => {
     expect(parseSave(null)).toMatchObject({ route: 'morning-loop', vehicle: 'warden', quality: 'medium', best: {}, clean: [], ghost: 'mine', taught: false })
     expect(parseSave(null, true).quality).toBe('low')

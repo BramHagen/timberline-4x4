@@ -74,6 +74,7 @@ export class Board {
   /** Everything that is sent goes one after the other. */
   private queue: Promise<void> = Promise.resolve()
   private readonly champions = new Map<string, Champion | null>()
+  private readonly tops = new Map<string, Row[]>()
 
   get name(): string | undefined {
     return this.player.id && this.player.name
@@ -114,11 +115,19 @@ export class Board {
     await ask('forget', { key: this.player.key })
     this.player = { key: this.player.key, declined: true, sent: {} }
     this.champions.clear()
+    this.tops.clear()
     this.keep()
   }
 
   async top(car: string, route: string): Promise<Row[]> {
-    return (await ask<{ rows: Row[] }>(`top/${car}/${route}`)).rows
+    const { rows } = await ask<{ rows: Row[] }>(`top/${car}/${route}`)
+    this.tops.set(`${car}:${route}`, rows)
+    return rows
+  }
+
+  /** What `top` said the last time, for as long as there is no new answer. */
+  known(car: string, route: string): Row[] {
+    return this.tops.get(`${car}:${route}`) ?? []
   }
 
   /** The number one with its recording, or nobody if there is none. When the leaderboard does not answer, the one from before. */
